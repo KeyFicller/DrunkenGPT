@@ -1,0 +1,156 @@
+{
+  "title": "DrunkenGPT",
+  "subtitle": "Interactive LLM Perturbation Lab",
+  "load_model": "Load",
+  "not_loaded": "Idle",
+  "loading": "Loading...",
+  "drink_bar_title": "🥃 Intoxication",
+  "sober_up_btn": "💧 - Sober Up",
+  "another_drink_btn": "🥃 + Another Drink",
+  "drink_unit": "drinks",
+  "drink_levels": [
+    { "label": "🧊 Sober", "bac": "0.00%", "scale": 0.0 },
+    { "label": "🍺 Light Buzz", "bac": "0.04%", "scale": 0.4 },
+    { "label": "🍷 Tipsy", "bac": "0.08%", "scale": 0.75 },
+    { "label": "🥃 Buzzed", "bac": "0.14%", "scale": 1.0 },
+    { "label": "🥴 Drunk", "bac": "0.22%", "scale": 1.35 },
+    { "label": "😵 Wasted", "bac": "0.32%", "scale": 1.75 }
+  ],
+  "diagram_title": "👆 Click any block to get that single module drunk",
+  "diagram_arch_lane": "Transformer",
+  "diagram_runtime_lane": "Inference Runtime",
+  "diagram_injected": "🥃 DRUNK",
+  "diagram_sober": "SOBER",
+  "active_controls_title": "🎛️ Module Knobs",
+  "lbl_attn_keep_ratio": "👁️ Keep Ratio 1/x",
+  "hint_attn_keep_ratio": "Random fraction of past KV tokens attended",
+  "lbl_attn_protect_sink": "⚓ Protect Attention Sink",
+  "lbl_attn_per_head_mask": "🧩 Per-Head Random Mask",
+  "lbl_attn_protect_recent": "Protect Recent k",
+  "lbl_attn_temperature": "🌫️ Softmax Blur (Temp)",
+  "lbl_attn_head_dropout": "Head Dropout",
+  "lbl_layer_start": "Start Layer",
+  "lbl_layer_end": "End Layer",
+  "lbl_embedding_noise_std": "🌫️ Embedding Noise",
+  "lbl_rope_jitter_std": "🌀 RoPE Phase Jitter",
+  "lbl_layer_skip_prob": "🦘 Layer Skip Prob",
+  "lbl_ffn_dropout": "🕳️ FFN Dropout",
+  "lbl_ffn_noise_std": "⚡ FFN Noise",
+  "lbl_phase_mode": "⚡ Active Phase",
+  "phase_both": "Both (Prefill + Decode)",
+  "phase_prefill": "📖 Prefill Only",
+  "phase_decode": "✍️ Decode Only",
+  "lbl_kv_max_len": "💾 KV Max Len (0 = ∞)",
+  "hint_kv_max_len": "Evicts old tokens when exceeded",
+  "lbl_kv_protect_sink": "⚓ Keep Sink (StreamingLLM)",
+  "lbl_kv_noise_std": "🌫️ KV Blur Noise",
+  "lbl_temperature": "🌡️ Temperature",
+  "lbl_top_p": "Top-P",
+  "lbl_top_k": "Top-K",
+  "lbl_repetition_penalty": "🔁 Repeat Penalty (<1 loops)",
+  "lbl_logits_noise_std": "🎲 Logits Noise",
+  "prompt_placeholder": "Enter a prompt...",
+  "btn_run_compare": "▶ Compare (Sober vs Drunk)",
+  "btn_run_drunk": "🥃 Drunk Only",
+  "btn_stop": "⏹ Stop",
+  "btn_reset": "↺ Reset",
+  "lbl_max_tokens": "Tokens",
+  "lbl_seed": "Seed",
+  "lane_sober": "🧊 Sober Baseline",
+  "lane_drunk": "🥃 Drunk Injection",
+  "status_ready": "Ready",
+  "status_waiting": "Waiting...",
+  "status_generating": "Running...",
+  "status_done": "Done",
+  "status_stopped": "Stopped",
+  "status_error": "Error",
+  "metric_prefill": "Prefill",
+  "metric_tokens": "Tok",
+  "metric_entropy": "Entropy",
+  "metric_kept": "Attn Keep",
+  "metric_kv": "KV",
+  "telemetry_sampling_title": "📊 Live Top-5 Token Probs",
+  "telemetry_waiting": "Idle",
+  "telemetry_sampling_hint": "Top-5 probabilities stream here during generation.",
+  "telemetry_probe_title": "🩺 Runtime Probe",
+  "probe_kv_lbl": "KV Kept / Evicted",
+  "probe_attn_lbl": "Skipped / Attn Keep",
+  "probe_layers_unit": "L",
+  "probe_entropy_lbl": "Entropy (Blue=Sober · Orange=Drunk)",
+  "nodes": {
+    "embedding": {
+      "title": "🎯 Embedding",
+      "sub": "Token → Vector",
+      "lesson": "🌫️ Noise shifts token vectors toward nearby synonyms instead of gibberish.",
+      "prompt": "Explain in three sentences why the sky is blue, and mention a fruit in each sentence."
+    },
+    "rope": {
+      "title": "🧭 RoPE",
+      "sub": "Position Phase",
+      "lesson": "🌀 Jittering rotation angles scrambles word order & relative distance.",
+      "prompt": "Reverse this sentence and state who chased whom: The black cat chased the white dog in the rain."
+    },
+    "attention": {
+      "title": "👁️ Attention",
+      "sub": "1/x · Sink · Temp",
+      "lesson": "👁️ Random 1/x masking loosens long-range focus; unplugging Sink collapses output.",
+      "prompt": "Explain in three sentences why the sky is blue, and mention a different fruit in every sentence."
+    },
+    "layer_skip": {
+      "title": "🦘 Layer Skip",
+      "sub": "Residual Bypass",
+      "lesson": "🦘 Skipping middle layers tests residual stream redundancy (x → x).",
+      "prompt": "What would happen if the Earth suddenly stopped spinning for one second?"
+    },
+    "ffn": {
+      "title": "🧠 FFN / MLP",
+      "sub": "Fact Memory",
+      "lesson": "🕳️ Dropping MLP neurons blurs factual recall while keeping grammar fluent.",
+      "prompt": "Briefly introduce the history of the Eiffel Tower and when it was built."
+    },
+    "kv_cache": {
+      "title": "💾 KV Cache",
+      "sub": "Evict & Blur",
+      "lesson": "💾 FIFO eviction breaks coherence; toggle ⚓ Sink to see StreamingLLM fix it!",
+      "prompt": "Write a short 120-word story about an astronaut growing potatoes on Mars."
+    },
+    "phase": {
+      "title": "⚡ Prefill/Decode",
+      "sub": "2-Stage Split",
+      "lesson": "⚡ Compare drunk reading (Prefill) vs drunk writing (Decode).",
+      "prompt": "List 5 practical tips for writing readable code, numbered 1 to 5."
+    },
+    "sampling": {
+      "title": "🎲 Sampling",
+      "sub": "Temp & Repeat",
+      "lesson": "🔁 Repeat penalty < 1.0 loops words; high temperature flattens choices.",
+      "prompt": "What kind of drink would you recommend for a quiet Friday night?"
+    },
+    "cocktail": {
+      "title": "🍹 Cocktail",
+      "sub": "Multi-Mix",
+      "lesson": "🍹 Mild perturbations blended across all stages for a balanced tipsy vibe.",
+      "prompt": "It is 2 AM and I cannot sleep. What do you think is the meaning of life?"
+    }
+  },
+  "presets": {
+    "attn_sparse_mid": {
+      "name": "👁️ 1/x Sparse",
+      "badge": "Self-Attention",
+      "lesson": "👁️ Keep shallow layers + ⚓ Sink: fluent text, but forgets constraints.",
+      "recommended_prompt": "Explain in three sentences why the sky is blue, and mention a different fruit in every sentence."
+    },
+    "attn_no_sink": {
+      "name": "💥 Unplug Sink",
+      "badge": "Attention Sink",
+      "lesson": "💥 Masking initial Sink tokens destroys softmax stability → instant collapse.",
+      "recommended_prompt": "Briefly explain how self-attention works in a Transformer model."
+    },
+    "attn_blur": {
+      "name": "🌫️ Softmax Blur",
+      "badge": "Attention Softmax",
+      "lesson": "🌫️ Flattened attention weights make every token look equally unimportant.",
+      "recommended_prompt": "Alice has 5 apples, gives 2 to Bob, and buys 3 oranges. How many apples does Alice have left?"
+    }
+  }
+}

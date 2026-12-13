@@ -1,0 +1,156 @@
+{
+  "title": "DrunkenGPT",
+  "subtitle": "LLM 架构与推理消融实验台",
+  "load_model": "加载",
+  "not_loaded": "未加载",
+  "loading": "加载中...",
+  "drink_bar_title": "🥃 醉酒力度",
+  "sober_up_btn": "💧 - 醒一会儿",
+  "another_drink_btn": "🥃 + 再来一杯",
+  "drink_unit": "杯",
+  "drink_levels": [
+    { "label": "🧊 完全清醒", "bac": "0.00%", "scale": 0.0 },
+    { "label": "🍺 刚刚微醺", "bac": "0.04%", "scale": 0.4 },
+    { "label": "🍷 微醺刚好", "bac": "0.08%", "scale": 0.75 },
+    { "label": "🥃 有点上头", "bac": "0.14%", "scale": 1.0 },
+    { "label": "🥴 醉意明显", "bac": "0.22%", "scale": 1.35 },
+    { "label": "😵 彻底断片", "bac": "0.32%", "scale": 1.75 }
+  ],
+  "diagram_title": "👆 点击任意模块，只给这一个环节“灌酒”",
+  "diagram_arch_lane": "模型架构层",
+  "diagram_runtime_lane": "推理框架层",
+  "diagram_injected": "🥃 醉",
+  "diagram_sober": "清醒",
+  "active_controls_title": "🎛️ 单点旋钮",
+  "lbl_attn_keep_ratio": "👁️ 保留比例 1/x",
+  "hint_attn_keep_ratio": "每步随机参与计算的历史 KV 比例",
+  "lbl_attn_protect_sink": "⚓ 保护 Attention Sink",
+  "lbl_attn_per_head_mask": "🧩 多头独立随机遮罩",
+  "lbl_attn_protect_recent": "保护最近 k 词",
+  "lbl_attn_temperature": "🌫️ Softmax 失焦温度",
+  "lbl_attn_head_dropout": "Head 失活",
+  "lbl_layer_start": "起始层",
+  "lbl_layer_end": "结束层",
+  "lbl_embedding_noise_std": "🌫️ 词向量噪声",
+  "lbl_rope_jitter_std": "🌀 RoPE 相位抖动",
+  "lbl_layer_skip_prob": "🦘 跳层概率",
+  "lbl_ffn_dropout": "🕳️ FFN 神经元失活",
+  "lbl_ffn_noise_std": "⚡ FFN 激活噪声",
+  "lbl_phase_mode": "⚡ 生效阶段",
+  "phase_both": "全程（Prefill + Decode）",
+  "phase_prefill": "📖 仅 Prefill（读题醉）",
+  "phase_decode": "✍️ 仅 Decode（答题醉）",
+  "lbl_kv_max_len": "💾 KV 上限（0 = 不限）",
+  "hint_kv_max_len": "超出即淘汰旧缓存",
+  "lbl_kv_protect_sink": "⚓ 保护 Sink（StreamingLLM）",
+  "lbl_kv_noise_std": "🌫️ KV 记忆模糊",
+  "lbl_temperature": "🌡️ 采样温度",
+  "lbl_top_p": "Top-P",
+  "lbl_top_k": "Top-K",
+  "lbl_repetition_penalty": "🔁 重复惩罚 (<1 车轱辘话)",
+  "lbl_logits_noise_std": "🎲 Logits 加噪",
+  "prompt_placeholder": "输入测试 Prompt...",
+  "btn_run_compare": "▶ 清醒 vs 醉酒对照",
+  "btn_run_drunk": "🥃 仅跑醉酒",
+  "btn_stop": "⏹ 停止",
+  "btn_reset": "↺ 重置",
+  "lbl_max_tokens": "长度",
+  "lbl_seed": "种子",
+  "lane_sober": "🧊 清醒基线 (Sober)",
+  "lane_drunk": "🥃 醉酒注入 (Drunk)",
+  "status_ready": "就绪",
+  "status_waiting": "等待...",
+  "status_generating": "生成中...",
+  "status_done": "完成",
+  "status_stopped": "已停止",
+  "status_error": "出错",
+  "metric_prefill": "Prefill",
+  "metric_tokens": "词数",
+  "metric_entropy": "熵",
+  "metric_kept": "保留率",
+  "metric_kv": "KV",
+  "telemetry_sampling_title": "📊 实时 Top-5 概率分布",
+  "telemetry_waiting": "待机",
+  "telemetry_sampling_hint": "生成时实时展示原始概率（蓝）→ 采样概率（橙）。",
+  "telemetry_probe_title": "🩺 推理探针",
+  "probe_kv_lbl": "KV 存活 / 淘汰",
+  "probe_attn_lbl": "跳过层 / 保留率",
+  "probe_layers_unit": "层",
+  "probe_entropy_lbl": "采样熵走势（蓝=清醒 · 橙=醉酒）",
+  "nodes": {
+    "embedding": {
+      "title": "🎯 Embedding",
+      "sub": "词向量感知",
+      "lesson": "🌫️ 加噪让词向量滑向近义词，听岔话但不乱码。",
+      "prompt": "请用三句话解释为什么天空是蓝色的，并且每一句话里都必须提到一种水果。"
+    },
+    "rope": {
+      "title": "🧭 RoPE",
+      "sub": "位置旋转角",
+      "lesson": "🌀 抖动旋转相位，让模型分不清先后顺序与主宾关系。",
+      "prompt": "把下面这句话反过来复述，并说明是谁追了谁：黑猫在雨夜里追着白狗跑。"
+    },
+    "attention": {
+      "title": "👁️ Attention",
+      "sub": "1/x · Sink · 温度",
+      "lesson": "👁️ 随机丢 1/x 历史词会漏条件；拔掉 ⚓ Sink 直接崩溃。",
+      "prompt": "请用三句话解释为什么天空是蓝色的，并且每一句话里都必须提到一种水果。"
+    },
+    "layer_skip": {
+      "title": "🦘 残差跳层",
+      "sub": "没过脑子",
+      "lesson": "🦘 随机跳过中间层验证残差流冗余性（x → x）。",
+      "prompt": "如果地球突然停止自转一秒钟，会发生什么？"
+    },
+    "ffn": {
+      "title": "🧠 FFN / MLP",
+      "sub": "知识记忆",
+      "lesson": "🕳️ 神经元失活会“提笔忘字”，语法仍通顺但事实走偏。",
+      "prompt": "请简要介绍一下埃菲尔铁塔的历史，以及它是哪一年建成的。"
+    },
+    "kv_cache": {
+      "title": "💾 KV Cache",
+      "sub": "健忘 / 断片",
+      "lesson": "💾 关掉 ⚓ Sink 看 FIFO 崩溃，勾上即见 StreamingLLM 修复！",
+      "prompt": "请讲一个关于宇航员在火星种土豆的小故事，至少写 150 字。"
+    },
+    "phase": {
+      "title": "⚡ Prefill/Decode",
+      "sub": "两阶段分离",
+      "lesson": "⚡ 对比「读题醉（Prefill）」和「越写越醉（Decode）」。",
+      "prompt": "请列举 5 个提高代码可读性的建议，并按 1 到 5 编号。"
+    },
+    "sampling": {
+      "title": "🎲 采样层",
+      "sub": "温度 · 重复",
+      "lesson": "🔁 重复惩罚 <1 触发车轱辘话；高温拉平选词概率。",
+      "prompt": "你觉得今天晚上适合喝点什么？"
+    },
+    "cocktail": {
+      "title": "🍹 鸡尾酒",
+      "sub": "多模块微醺",
+      "lesson": "🍹 各环节轻度叠加，调出自然流畅的微醺感。",
+      "prompt": "深夜两点睡不着，你觉得人生的意义到底是什么？"
+    }
+  },
+  "presets": {
+    "attn_sparse_mid": {
+      "name": "👁️ 1/x 稀疏",
+      "badge": "Self-Attention",
+      "lesson": "👁️ 保浅层 + ⚓ Sink：句子流畅，但容易忘掉题目约束。",
+      "recommended_prompt": "请用三句话解释为什么天空是蓝色的，并且每一句话里都必须提到一种水果。"
+    },
+    "attn_no_sink": {
+      "name": "💥 拔掉 Sink",
+      "badge": "Attention Sink",
+      "lesson": "💥 遮掉开头 Sink token 破坏 Softmax 稳定，输出瞬间崩坏。",
+      "recommended_prompt": "请介绍一下什么是 Transformer 里的自注意力机制。"
+    },
+    "attn_blur": {
+      "name": "🌫️ 眼神失焦",
+      "badge": "Attention Softmax",
+      "lesson": "🌫️ 温度拉平注意力权重，模型抓不住重点。",
+      "recommended_prompt": "小明有5个苹果，给了小红2个，又买了3个橘子，最后小明手里有几个苹果？"
+    }
+  }
+}

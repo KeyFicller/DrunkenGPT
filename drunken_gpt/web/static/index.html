@@ -1,0 +1,1738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DrunkenGPT</title>
+  <style>
+    :root {
+      --bg: #f8f7f4;
+      --surface: #ffffff;
+      --surface-2: #f3f2ee;
+      --border: #e5e3dc;
+      --border-strong: #d4d1c7;
+      --ink: #1c1b18;
+      --ink-2: #4b4942;
+      --muted: #78756c;
+      --sober: #2563eb;
+      --sober-bg: #eff6ff;
+      --sober-border: #bfdbfe;
+      --drunk: #c2410c;
+      --drunk-bg: #fff7ed;
+      --drunk-border: #fdba74;
+      --green: #15803d;
+      --green-bg: #f0fdf4;
+      --radius: 14px;
+      --radius-sm: 9px;
+      --shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 4px 14px rgba(24, 24, 27, 0.03);
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+      --serif: "Georgia", "Songti SC", "Noto Serif SC", serif;
+      --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(248, 247, 244, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 11px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: baseline; gap: 10px; }
+    .brand h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand small { font-size: 12px; color: var(--muted); }
+    .top-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    select, input[type="number"], textarea {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+    select:focus, input:focus, textarea:focus {
+      border-color: var(--ink);
+      box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.06);
+    }
+    .pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.live { color: var(--green); background: var(--green-bg); border-color: #bbf7d0; }
+    .lang-switch {
+      display: inline-flex;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+    }
+    .lang-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lang-btn.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    .shell {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 18px 24px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 18px;
+      box-shadow: var(--shadow);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .card-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+    .tag { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+    /* Interactive Architecture & Inference Pipeline Diagram */
+    .diagram-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px 16px;
+      box-shadow: var(--shadow);
+    }
+    .diagram-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .diagram-sub { font-size: 12.5px; color: var(--muted); }
+    .diagram-legend {
+      display: flex;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--muted);
+      align-items: center;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 4px;
+    }
+    .pipeline-flow {
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .flow-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px dashed var(--border-strong);
+      flex-shrink: 0;
+    }
+    .flow-group-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      padding-left: 2px;
+    }
+    .flow-nodes {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .flow-arrow {
+      color: var(--border-strong);
+      font-size: 14px;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .flow-divider {
+      display: flex;
+      align-items: center;
+      color: var(--muted);
+      font-size: 16px;
+      padding: 0 2px;
+      user-select: none;
+    }
+    .arch-node {
+      position: relative;
+      min-width: 116px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .arch-node:hover {
+      border-color: var(--ink);
+      transform: translateY(-1px);
+    }
+    .arch-node.active {
+      background: var(--drunk-bg);
+      border-color: var(--drunk);
+      box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.12);
+    }
+    .arch-node-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .arch-node-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .arch-node.active .arch-node-title { color: var(--drunk); }
+    .arch-node-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .node-badge {
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .arch-node.active .node-badge {
+      background: var(--drunk);
+      color: #ffffff;
+    }
+
+    /* Main Workspace: Left Comparison Stage + Right Focused Single-Point Panel */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 1100px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .stage {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .composer { display: flex; flex-direction: column; gap: 10px; }
+    textarea#promptInput {
+      width: 100%;
+      min-height: 66px;
+      resize: vertical;
+      font-size: 14px;
+      line-height: 1.55;
+      background: var(--bg);
+      border-color: var(--border);
+    }
+    .composer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    button.btn {
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 7px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button.btn:hover:not(:disabled) { background: var(--surface-2); border-color: var(--ink); }
+    button.btn.primary { background: var(--ink); border-color: var(--ink); color: #ffffff; }
+    button.btn.primary:hover:not(:disabled) { background: #27272a; }
+    button.btn.danger { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+    button.btn.danger:hover:not(:disabled) { background: #fee2e2; border-color: #ef4444; }
+    button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Side-by-Side Comparison */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 820px) {
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+    .lane { display: flex; flex-direction: column; min-width: 0; }
+    .lane.sober { border-top: 3px solid var(--sober); }
+    .lane.drunk { border-top: 3px solid var(--drunk); }
+    .lane-metrics { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .metric-chip {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .metric-chip b { color: var(--ink); font-weight: 600; }
+
+    /* Rich Markdown Output */
+    .output-box {
+      flex: 1;
+      background: #fcfcfb;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      min-height: 230px;
+      max-height: 450px;
+      overflow-y: auto;
+      font-size: 14px;
+      line-height: 1.7;
+      color: var(--ink);
+      word-break: break-word;
+    }
+    .md-content > *:first-child { margin-top: 0; }
+    .md-content > *:last-child { margin-bottom: 0; }
+    .md-content p { margin: 0 0 10px; }
+    .md-content h1, .md-content h2, .md-content h3, .md-content h4 {
+      margin: 14px 0 6px;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+    .md-content h1 { font-size: 1.25em; }
+    .md-content h2 { font-size: 1.15em; }
+    .md-content h3 { font-size: 1.05em; }
+    .md-content ul, .md-content ol { margin: 6px 0 10px; padding-left: 20px; }
+    .md-content li { margin: 3px 0; }
+    .md-content blockquote {
+      margin: 8px 0;
+      padding: 6px 12px;
+      border-left: 3px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--ink-2);
+      border-radius: 0 6px 6px 0;
+    }
+    .md-content code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 5px;
+      color: #9a3412;
+    }
+    .md-content pre {
+      margin: 10px 0;
+      padding: 12px 14px;
+      background: #1c1b18;
+      color: #f5f5f4;
+      border-radius: 8px;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    .md-content pre code { background: transparent; border: none; padding: 0; color: inherit; font-size: 12.5px; }
+    .md-content hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+
+    /* Telemetry */
+    .telemetry-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; }
+    @media (max-width: 820px) { .telemetry-grid { grid-template-columns: 1fr; } }
+    .bar-list { display: flex; flex-direction: column; gap: 7px; }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 88px 1fr 88px;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    .tok-pill {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 2px 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .bar-track {
+      height: 10px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+    .bar-fill-raw { position: absolute; inset: 0 auto 0 0; background: rgba(37, 99, 235, 0.28); border-radius: 999px; }
+    .bar-fill-final { position: absolute; inset: 0 auto 0 0; background: var(--drunk); border-radius: 999px; }
+    .probe-kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .stat-box { background: var(--surface-2); border-radius: 9px; padding: 8px 10px; }
+    .stat-box .lbl { font-size: 11px; color: var(--muted); }
+    .stat-box .val { font-family: var(--mono); font-size: 14px; font-weight: 700; margin-top: 2px; }
+    .spark-wrap { background: var(--surface-2); border-radius: 9px; padding: 8px 10px; }
+    .spark-wrap .lbl { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+    svg#entropyChart { width: 100%; height: 60px; display: block; }
+
+    /* Right Focused Single-Point Inspector */
+    .inspector {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: sticky;
+      top: 72px;
+    }
+    .lesson-card {
+      background: var(--drunk-bg);
+      border: 1px solid var(--drunk-border);
+      border-radius: var(--radius);
+      padding: 13px 15px;
+    }
+    .lesson-card .lesson-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--drunk);
+      margin-bottom: 4px;
+    }
+    .lesson-card p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.55;
+    }
+    .mech-diagram {
+      margin: 10px 0 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 10px 8px;
+    }
+    .mech-diagram svg {
+      width: 100%;
+      height: 112px;
+      display: block;
+    }
+
+    .drink-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .drink-status { font-size: 14px; font-weight: 700; color: var(--drunk); }
+    .drink-bac {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--drunk-bg);
+      border: 1px solid var(--drunk-border);
+      color: var(--drunk);
+    }
+    .drink-glasses { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .glass-dot {
+      height: 30px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      opacity: 0.4;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .glass-dot.filled { opacity: 1; background: var(--drunk-bg); border-color: var(--drunk-border); }
+    .drink-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button.drink-btn {
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.drink-btn.sober-up { background: var(--sober-bg); border: 1px solid var(--sober-border); color: var(--sober); }
+    button.drink-btn.sober-up:hover:not(:disabled) { background: #dbeafe; }
+    button.drink-btn.pour-more { background: var(--drunk); border: 1px solid var(--drunk); color: #ffffff; }
+    button.drink-btn.pour-more:hover:not(:disabled) { background: #9a3412; }
+    button.drink-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* Single-Point Focused Controls */
+    .sub-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .sub-chip {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--ink-2);
+      cursor: pointer;
+    }
+    .sub-chip.active {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: var(--ink);
+    }
+    .controls { display: flex; flex-direction: column; gap: 11px; }
+    .ctrl { display: flex; flex-direction: column; gap: 4px; }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+    .ctrl-val { font-family: var(--mono); font-size: 11.5px; font-weight: 600; color: var(--drunk); }
+    .ctrl-hint { font-size: 11px; color: var(--muted); }
+    input[type="range"] { width: 100%; accent-color: var(--ink); cursor: pointer; }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+    .toggle-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--ink); cursor: pointer; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <h1>DrunkenGPT</h1>
+      </div>
+      <div class="top-tools">
+        <select id="modelSelect"></select>
+        <button class="btn" id="loadModelBtn" data-i18n="load_model"></button>
+        <span class="pill" id="modelMetaPill" data-i18n="not_loaded"></span>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button class="lang-btn" id="langEnBtn" data-lang="en">EN</button>
+          <button class="lang-btn" id="langZhBtn" data-lang="zh">ZH</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="shell">
+    <!-- Interactive Architecture & Inference Pipeline Diagram -->
+    <section class="diagram-card">
+      <div class="diagram-head">
+        <span class="diagram-sub" data-i18n="diagram_title"></span>
+        <div class="diagram-legend">
+          <span><span class="legend-dot" style="background:var(--drunk);"></span><span data-i18n="diagram_injected"></span></span>
+          <span><span class="legend-dot" style="background:var(--border-strong);"></span><span data-i18n="diagram_sober"></span></span>
+        </div>
+      </div>
+      <div class="pipeline-flow" id="pipelineDiagram"></div>
+    </section>
+
+    <div class="workspace">
+      <!-- Left Hero Stage -->
+      <main class="stage">
+        <div class="card composer">
+          <textarea id="promptInput"></textarea>
+          <div class="composer-bar">
+            <div class="btn-group">
+              <button class="btn primary" id="runCompareBtn" data-i18n="btn_run_compare"></button>
+              <button class="btn" id="runDrunkOnlyBtn" data-i18n="btn_run_drunk"></button>
+              <button class="btn danger" id="stopBtn" data-i18n="btn_stop" disabled></button>
+            </div>
+            <div class="btn-group">
+              <span style="font-size:12px;color:var(--muted);" data-i18n="lbl_max_tokens"></span>
+              <input type="number" id="maxTokens" value="140" min="16" max="512" style="width:72px;" />
+              <span style="font-size:12px;color:var(--muted);" data-i18n="lbl_seed"></span>
+              <input type="number" id="seedInput" value="42" style="width:70px;" />
+            </div>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="card lane sober">
+            <div class="card-head">
+              <span class="card-title" style="color:var(--sober);" data-i18n="lane_sober"></span>
+              <span class="tag" id="soberStatus"></span>
+            </div>
+            <div class="lane-metrics" id="soberMetrics"></div>
+            <div class="output-box md-content" id="soberOutput"></div>
+          </div>
+
+          <div class="card lane drunk">
+            <div class="card-head">
+              <span class="card-title" style="color:var(--drunk);" data-i18n="lane_drunk"></span>
+              <span class="tag" id="drunkStatus"></span>
+            </div>
+            <div class="lane-metrics" id="drunkMetrics"></div>
+            <div class="output-box md-content" id="drunkOutput"></div>
+          </div>
+        </div>
+
+        <div class="telemetry-grid">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="telemetry_sampling_title"></span>
+              <span class="tag" id="samplePhaseTag"></span>
+            </div>
+            <div class="bar-list" id="topCandidatesBars"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="telemetry_probe_title"></span>
+              <span class="tag" id="probeStepTag">Step 0</span>
+            </div>
+            <div class="probe-kv-grid">
+              <div class="stat-box">
+                <div class="lbl" data-i18n="probe_kv_lbl"></div>
+                <div class="val" id="probeKvVal">0 / 0</div>
+              </div>
+              <div class="stat-box">
+                <div class="lbl" data-i18n="probe_attn_lbl"></div>
+                <div class="val" id="probeAttnVal">0 / 100%</div>
+              </div>
+            </div>
+            <div class="spark-wrap">
+              <div class="lbl">
+                <span data-i18n="probe_entropy_lbl"></span>
+                <span id="entropyValLabel">-</span>
+              </div>
+              <svg id="entropyChart" viewBox="0 0 320 60" preserveAspectRatio="none"></svg>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Focused Single-Point Inspector -->
+      <aside class="inspector">
+        <div class="lesson-card">
+          <div class="lesson-title" id="lessonTitle"></div>
+          <div class="mech-diagram" id="mechDiagram"></div>
+          <p id="lessonText"></p>
+        </div>
+
+        <div class="card drink-card">
+          <div class="card-head" style="margin-bottom:0;">
+            <span class="card-title" data-i18n="drink_bar_title"></span>
+            <span class="drink-bac" id="drinkBacPill">BAC 0.08% · 0.75x</span>
+          </div>
+          <div class="drink-status" id="drinkStatusLabel">Tipsy</div>
+          <div class="drink-glasses" id="drinkGlasses"></div>
+          <div class="drink-actions">
+            <button class="drink-btn sober-up" id="soberUpBtn" data-i18n="sober_up_btn"></button>
+            <button class="drink-btn pour-more" id="anotherDrinkBtn" data-i18n="another_drink_btn"></button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" id="focusedControlsTitle" data-i18n="active_controls_title"></span>
+            <span class="tag" id="focusedNodeTag">Self-Attention</span>
+          </div>
+          <div class="sub-presets" id="subPresetsWrap"></div>
+          <div class="controls" id="focusedControls"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // Safe, zero-dependency streaming Markdown renderer
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderInlineMd(text) {
+      let s = escapeHtml(text);
+      s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+      s = s.replace(/\*\*\*([^*]+)\*\*\*/g, "<strong><em>$1</em></strong>");
+      s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+      s = s.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+      return s;
+    }
+
+    function renderMarkdown(raw) {
+      if (!raw) return "";
+      const lines = raw.replace(/\r\n/g, "\n").split("\n");
+      let html = "";
+      let inCode = false;
+      let codeBuf = [];
+      let listType = null;
+
+      const closeList = () => {
+        if (listType) { html += `</${listType}>`; listType = null; }
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (line.trim().startsWith("```")) {
+          closeList();
+          if (!inCode) { inCode = true; codeBuf = []; }
+          else {
+            html += `<pre><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`;
+            inCode = false;
+            codeBuf = [];
+          }
+          continue;
+        }
+        if (inCode) { codeBuf.push(line); continue; }
+        const trimmed = line.trim();
+        if (!trimmed) { closeList(); continue; }
+        if (/^([-*_])\1{2,}$/.test(trimmed)) { closeList(); html += "<hr />"; continue; }
+        const hMatch = trimmed.match(/^(#{1,4})\s+(.*)$/);
+        if (hMatch) { closeList(); html += `<h${hMatch[1].length}>${renderInlineMd(hMatch[2])}</h${hMatch[1].length}>`; continue; }
+        const bqMatch = trimmed.match(/^>\s?(.*)$/);
+        if (bqMatch) { closeList(); html += `<blockquote>${renderInlineMd(bqMatch[1])}</blockquote>`; continue; }
+        const ulMatch = trimmed.match(/^[-*+]\s+(.*)$/);
+        if (ulMatch) {
+          if (listType !== "ul") { closeList(); listType = "ul"; html += "<ul>"; }
+          html += `<li>${renderInlineMd(ulMatch[1])}</li>`;
+          continue;
+        }
+        const olMatch = trimmed.match(/^(\d+)[.)]\s+(.*)$/);
+        if (olMatch) {
+          if (listType !== "ol") {
+            closeList();
+            listType = "ol";
+            const startNum = parseInt(olMatch[1], 10);
+            html += startNum !== 1 ? `<ol start="${startNum}">` : "<ol>";
+          }
+          html += `<li>${renderInlineMd(olMatch[2])}</li>`;
+          continue;
+        }
+        closeList();
+        html += `<p>${renderInlineMd(line)}</p>`;
+      }
+      if (inCode) html += `<pre><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`;
+      closeList();
+      return html;
+    }
+
+    const DEFAULT_CONFIG = {
+      phase_mode: "both",
+      embedding_noise_std: 0.0,
+      rope_jitter_std: 0.0,
+      attn_keep_ratio: 1.0,
+      attn_protect_sink: true,
+      attn_sink_tokens: 2,
+      attn_protect_recent: 4,
+      attn_per_head_mask: true,
+      attn_temperature: 1.0,
+      attn_head_dropout: 0.0,
+      attn_layer_start: 0.0,
+      attn_layer_end: 1.0,
+      layer_skip_prob: 0.0,
+      skip_layer_start: 0.25,
+      skip_layer_end: 0.85,
+      ffn_dropout: 0.0,
+      ffn_noise_std: 0.0,
+      kv_max_len: 0,
+      kv_protect_sink: true,
+      kv_sink_tokens: 4,
+      kv_noise_std: 0.0,
+      temperature: 0.7,
+      top_k: 50,
+      top_p: 0.9,
+      repetition_penalty: 1.05,
+      logits_noise_std: 0.0,
+    };
+
+    // Single-point architecture & runtime node definitions
+    const ARCH_NODES = ["embedding", "rope", "attention", "layer_skip", "ffn"];
+    const RUNTIME_NODES = ["kv_cache", "phase", "sampling", "cocktail"];
+
+    const NODE_SPECS = {
+      embedding: {
+        base: { embedding_noise_std: 0.12 },
+        controls: [
+          { type: "range", key: "embedding_noise_std", label: "lbl_embedding_noise_std", min: 0.0, max: 0.4, step: 0.01, fmt: v => Number(v).toFixed(2) },
+        ],
+      },
+      rope: {
+        base: { rope_jitter_std: 0.06 },
+        controls: [
+          { type: "range", key: "rope_jitter_std", label: "lbl_rope_jitter_std", min: 0.0, max: 0.4, step: 0.01, fmt: v => Number(v).toFixed(2) },
+        ],
+      },
+      attention: {
+        subPresets: ["attn_sparse_mid", "attn_no_sink", "attn_blur"],
+        base: {
+          attn_keep_ratio: 0.55,
+          attn_protect_sink: true,
+          attn_protect_recent: 6,
+          attn_per_head_mask: true,
+          attn_layer_start: 0.4,
+          attn_layer_end: 1.0,
+        },
+        controls: [
+          { type: "range", key: "attn_keep_ratio", label: "lbl_attn_keep_ratio", hint: "hint_attn_keep_ratio", min: 0.1, max: 1.0, step: 0.05, fmt: v => Number(v).toFixed(2) },
+          { type: "toggle", key: "attn_protect_sink", label: "lbl_attn_protect_sink" },
+          { type: "toggle", key: "attn_per_head_mask", label: "lbl_attn_per_head_mask" },
+          { type: "range", key: "attn_temperature", label: "lbl_attn_temperature", min: 0.5, max: 3.5, step: 0.1, fmt: v => Number(v).toFixed(2) },
+          { type: "range", key: "attn_layer_start", label: "lbl_layer_start", min: 0.0, max: 0.9, step: 0.05, fmt: v => Math.round(Number(v) * 100) + "%" },
+        ],
+      },
+      layer_skip: {
+        base: { layer_skip_prob: 0.14, skip_layer_start: 0.25, skip_layer_end: 0.85 },
+        controls: [
+          { type: "range", key: "layer_skip_prob", label: "lbl_layer_skip_prob", min: 0.0, max: 0.6, step: 0.02, fmt: v => Number(v).toFixed(2) },
+        ],
+      },
+      ffn: {
+        base: { ffn_dropout: 0.2, ffn_noise_std: 0.08 },
+        controls: [
+          { type: "range", key: "ffn_dropout", label: "lbl_ffn_dropout", min: 0.0, max: 0.6, step: 0.05, fmt: v => Number(v).toFixed(2) },
+          { type: "range", key: "ffn_noise_std", label: "lbl_ffn_noise_std", min: 0.0, max: 0.4, step: 0.02, fmt: v => Number(v).toFixed(2) },
+        ],
+      },
+      kv_cache: {
+        base: { kv_max_len: 24, kv_protect_sink: false, kv_sink_tokens: 0, kv_noise_std: 0.0 },
+        controls: [
+          { type: "range", key: "kv_max_len", label: "lbl_kv_max_len", hint: "hint_kv_max_len", min: 0, max: 128, step: 4, int: true, fmt: v => String(v) },
+          { type: "toggle", key: "kv_protect_sink", label: "lbl_kv_protect_sink" },
+          { type: "range", key: "kv_noise_std", label: "lbl_kv_noise_std", min: 0.0, max: 0.3, step: 0.01, fmt: v => Number(v).toFixed(2) },
+        ],
+      },
+      phase: {
+        base: { phase_mode: "decode_only", attn_keep_ratio: 0.65, kv_noise_std: 0.08, temperature: 0.95 },
+        controls: [
+          { type: "select", key: "phase_mode", label: "lbl_phase_mode", options: [["both", "phase_both"], ["prefill_only", "phase_prefill"], ["decode_only", "phase_decode"]] },
+          { type: "range", key: "attn_keep_ratio", label: "lbl_attn_keep_ratio", min: 0.2, max: 1.0, step: 0.05, fmt: v => Number(v).toFixed(2) },
+          { type: "range", key: "kv_noise_std", label: "lbl_kv_noise_std", min: 0.0, max: 0.3, step: 0.01, fmt: v => Number(v).toFixed(2) },
+        ],
+      },
+      sampling: {
+        base: { temperature: 1.1, top_p: 0.95, repetition_penalty: 0.88, logits_noise_std: 0.3 },
+        controls: [
+          { type: "range", key: "temperature", label: "lbl_temperature", min: 0.1, max: 2.2, step: 0.05, fmt: v => Number(v).toFixed(2) },
+          { type: "range", key: "repetition_penalty", label: "lbl_repetition_penalty", min: 0.7, max: 1.5, step: 0.02, fmt: v => Number(v).toFixed(2) },
+          { type: "range", key: "logits_noise_std", label: "lbl_logits_noise_std", min: 0.0, max: 2.5, step: 0.1, fmt: v => Number(v).toFixed(2) },
+        ],
+      },
+      cocktail: {
+        base: {
+          embedding_noise_std: 0.05,
+          attn_keep_ratio: 0.72,
+          attn_protect_sink: true,
+          attn_protect_recent: 6,
+          attn_temperature: 1.15,
+          attn_layer_start: 0.4,
+          attn_layer_end: 1.0,
+          layer_skip_prob: 0.08,
+          kv_noise_std: 0.05,
+          temperature: 0.95,
+          top_p: 0.93,
+          repetition_penalty: 0.98,
+        },
+        controls: [
+          { type: "range", key: "attn_keep_ratio", label: "lbl_attn_keep_ratio", min: 0.2, max: 1.0, step: 0.05, fmt: v => Number(v).toFixed(2) },
+          { type: "range", key: "layer_skip_prob", label: "lbl_layer_skip_prob", min: 0.0, max: 0.5, step: 0.02, fmt: v => Number(v).toFixed(2) },
+          { type: "range", key: "temperature", label: "lbl_temperature", min: 0.2, max: 2.0, step: 0.05, fmt: v => Number(v).toFixed(2) },
+        ],
+      },
+    };
+
+    const MAX_DRINKS = 5;
+    let currentLang = localStorage.getItem("drunken_lang") || (navigator.language.startsWith("zh") ? "zh" : "en");
+    let localeCache = {};
+    let L = {};
+    let presetsById = {};
+    let activeNodeId = "attention";
+    let activeSubPresetId = "attn_sparse_mid";
+    let baseNodeConfig = { ...DEFAULT_CONFIG };
+    let currentConfig = { ...DEFAULT_CONFIG };
+    let drinkCount = 2;
+    let isRunning = false;
+    let currentAbortController = null;
+    let activeLane = null;
+    let modelMeta = null;
+    let soberEntropies = [];
+    let drunkEntropies = [];
+
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    function scaleConfig(base, factor) {
+      if (factor <= 0) return { ...DEFAULT_CONFIG };
+      const b = { ...DEFAULT_CONFIG, ...base };
+      const out = { ...b };
+      out.embedding_noise_std = Number(clamp(b.embedding_noise_std * factor, 0, 0.4).toFixed(3));
+      out.rope_jitter_std = Number(clamp(b.rope_jitter_std * factor, 0, 0.4).toFixed(3));
+      out.attn_keep_ratio = Number(clamp(1.0 - (1.0 - b.attn_keep_ratio) * factor, 0.2, 1.0).toFixed(2));
+      out.attn_temperature = Number(clamp(1.0 + (b.attn_temperature - 1.0) * factor, 0.5, 3.5).toFixed(2));
+      out.layer_skip_prob = Number(clamp(b.layer_skip_prob * factor, 0, 0.6).toFixed(2));
+      out.ffn_dropout = Number(clamp(b.ffn_dropout * factor, 0, 0.6).toFixed(2));
+      out.ffn_noise_std = Number(clamp(b.ffn_noise_std * factor, 0, 0.4).toFixed(3));
+      out.kv_noise_std = Number(clamp(b.kv_noise_std * factor, 0, 0.3).toFixed(3));
+      if (b.kv_max_len > 0) {
+        out.kv_max_len = Math.round(clamp(b.kv_max_len / Math.max(factor, 0.35), 8, 128) / 4) * 4;
+      }
+      out.temperature = Number(clamp(0.7 + (b.temperature - 0.7) * factor, 0.1, 2.2).toFixed(2));
+      out.repetition_penalty = Number(clamp(1.05 + (b.repetition_penalty - 1.05) * factor, 0.7, 1.5).toFixed(2));
+      out.logits_noise_std = Number(clamp(b.logits_noise_std * factor, 0, 2.5).toFixed(2));
+      out.attn_sink_tokens = out.attn_protect_sink ? 2 : 0;
+      out.kv_sink_tokens = out.kv_protect_sink ? 4 : 0;
+      return out;
+    }
+
+    function renderDiagram() {
+      const wrap = document.getElementById("pipelineDiagram");
+      if (!wrap || !L.nodes) return;
+
+      const makeGroup = (labelKey, nodeIds) => {
+        const nodesHtml = nodeIds.map((nid, idx) => {
+          const info = L.nodes[nid];
+          const isActive = nid === activeNodeId;
+          const badgeText = isActive ? L.diagram_injected : L.diagram_sober;
+          const arrow = idx < nodeIds.length - 1 ? `<span class="flow-arrow">&rarr;</span>` : "";
+          return `
+            <button class="arch-node ${isActive ? "active" : ""}" data-node="${nid}">
+              <div class="arch-node-top">
+                <span class="arch-node-title">${info.title}</span>
+                <span class="node-badge">${badgeText}</span>
+              </div>
+              <span class="arch-node-sub">${info.sub}</span>
+            </button>${arrow}
+          `;
+        }).join("");
+        return `
+          <div class="flow-group">
+            <div class="flow-group-label">${L[labelKey]}</div>
+            <div class="flow-nodes">${nodesHtml}</div>
+          </div>
+        `;
+      };
+
+      wrap.innerHTML =
+        makeGroup("diagram_arch_lane", ARCH_NODES) +
+        `<div class="flow-divider">&rarr;</div>` +
+        makeGroup("diagram_runtime_lane", RUNTIME_NODES);
+
+      wrap.querySelectorAll(".arch-node").forEach(btn => {
+        btn.addEventListener("click", () => selectNode(btn.dataset.node, true));
+      });
+    }
+
+    // Deterministic pseudo-random helper for stable live SVG diagrams
+    function detRand(seed) {
+      const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+      return x - Math.floor(x);
+    }
+
+    function renderMechanismDiagram() {
+      const wrap = document.getElementById("mechDiagram");
+      if (!wrap) return;
+      const cfg = currentConfig;
+      const soberLbl = "SOBER";
+      const drunkLbl = "DRUNK";
+      let svgBody = "";
+
+      if (activeNodeId === "attention") {
+        // 8x8 Causal Lower-Triangular Matrix -> Sparse / No-Sink / Flattened Matrix
+        const n = 8, cell = 10, gap = 1.5;
+        const leftX = 16, rightX = 176, topY = 18;
+        const drawMatrix = (ox, isDrunk) => {
+          let s = "";
+          for (let r = 0; r < n; r++) {
+            for (let c = 0; c < n; c++) {
+              const x = ox + c * (cell + gap);
+              const y = topY + r * (cell + gap);
+              if (c > r) {
+                // Masked future (upper triangle)
+                s += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="2" fill="#f3f2ee" />`;
+              } else if (!isDrunk) {
+                const isSink = c < 2;
+                const fill = isSink ? "#1d4ed8" : "#60a5fa";
+                s += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="2" fill="${fill}" opacity="${isSink ? 0.95 : 0.72}" />`;
+              } else {
+                const isSink = c < 2;
+                const isRecent = (r - c) < 2;
+                const kept = (isSink && cfg.attn_protect_sink) || isRecent || detRand(r * 17 + c * 31 + 3) < cfg.attn_keep_ratio;
+                if (!kept) {
+                  s += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="2" fill="#ffffff" stroke="#e5e3dc" stroke-width="0.9" stroke-dasharray="2,1.5" />`;
+                } else {
+                  const blurFactor = clamp(1 / Math.max(cfg.attn_temperature, 0.8), 0.35, 1.0);
+                  const fill = (isSink && cfg.attn_protect_sink) ? "#2563eb" : "#ea580c";
+                  const op = (isSink && cfg.attn_protect_sink) ? 0.92 : (0.35 + 0.55 * blurFactor);
+                  s += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="2" fill="${fill}" opacity="${op.toFixed(2)}" />`;
+                }
+              }
+            }
+          }
+          return s;
+        };
+        svgBody = `
+          <text x="60" y="11" text-anchor="middle" font-size="9" font-family="monospace" fill="#2563eb" font-weight="700">${soberLbl} (CAUSAL)</text>
+          <text x="220" y="11" text-anchor="middle" font-size="9" font-family="monospace" fill="#c2410c" font-weight="700">${drunkLbl} (${Math.round(cfg.attn_keep_ratio * 100)}%)</text>
+          ${drawMatrix(leftX, false)}
+          <text x="142" y="66" text-anchor="middle" font-size="16" fill="#78756c">&rarr;</text>
+          ${drawMatrix(rightX, true)}
+        `;
+      } else if (activeNodeId === "embedding") {
+        // 2D semantic vector points -> jittered points with noise halos
+        const pts = [[38, 36], [72, 52], [44, 82], [90, 76], [82, 30]];
+        const rad = clamp(cfg.embedding_noise_std * 75, 2, 22);
+        let left = "", right = "";
+        pts.forEach(([px, py], i) => {
+          left += `<circle cx="${px}" cy="${py}" r="4.5" fill="#2563eb" />`;
+          const dx = (detRand(i * 11 + 1) - 0.5) * rad * 1.6;
+          const dy = (detRand(i * 19 + 5) - 0.5) * rad * 1.6;
+          const rx = px + 162, ry = py;
+          right += `
+            <circle cx="${rx}" cy="${ry}" r="${rad.toFixed(1)}" fill="rgba(194,65,12,0.1)" stroke="#fdba74" stroke-dasharray="2.5,2" />
+            <circle cx="${rx}" cy="${ry}" r="2.5" fill="#93c5fd" />
+            <line x1="${rx}" y1="${ry}" x2="${(rx + dx).toFixed(1)}" y2="${(ry + dy).toFixed(1)}" stroke="#c2410c" stroke-width="1.2" />
+            <circle cx="${(rx + dx).toFixed(1)}" cy="${(ry + dy).toFixed(1)}" r="4.5" fill="#c2410c" />
+          `;
+        });
+        svgBody = `
+          <text x="64" y="12" text-anchor="middle" font-size="9" font-family="monospace" fill="#2563eb" font-weight="700">${soberLbl}</text>
+          <text x="226" y="12" text-anchor="middle" font-size="9" font-family="monospace" fill="#c2410c" font-weight="700">${drunkLbl} (&sigma;=${cfg.embedding_noise_std.toFixed(2)})</text>
+          <rect x="14" y="18" width="102" height="84" rx="8" fill="#f8f7f4" stroke="#e5e3dc" />
+          ${left}
+          <text x="142" y="64" text-anchor="middle" font-size="16" fill="#78756c">&rarr;</text>
+          <rect x="174" y="18" width="102" height="84" rx="8" fill="#f8f7f4" stroke="#e5e3dc" />
+          ${right}
+        `;
+      } else if (activeNodeId === "rope") {
+        // Rotary position vectors on a unit circle -> jittered angles
+        const cx1 = 66, cx2 = 224, cy = 62, r = 34;
+        let lLines = "", rLines = "";
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI * 0.8 + i * 0.5;
+          const x1 = cx1 + Math.cos(a) * r, y1 = cy + Math.sin(a) * r;
+          lLines += `<line x1="${cx1}" y1="${cy}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="#2563eb" stroke-width="2" />
+                     <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3" fill="#1d4ed8" />`;
+          const da = (detRand(i * 23 + 7) - 0.5) * cfg.rope_jitter_std * 7.5;
+          const a2 = a + da;
+          const x2 = cx2 + Math.cos(a2) * r, y2 = cy + Math.sin(a2) * r;
+          rLines += `<line x1="${cx2}" y1="${cy}" x2="${(cx2 + Math.cos(a) * r).toFixed(1)}" y2="${(cy + Math.sin(a) * r).toFixed(1)}" stroke="#bfdbfe" stroke-width="1" stroke-dasharray="2,2" />
+                     <line x1="${cx2}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#c2410c" stroke-width="2" />
+                     <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="3" fill="#c2410c" />`;
+        }
+        svgBody = `
+          <text x="${cx1}" y="12" text-anchor="middle" font-size="9" font-family="monospace" fill="#2563eb" font-weight="700">${soberLbl} (RoPE)</text>
+          <text x="${cx2}" y="12" text-anchor="middle" font-size="9" font-family="monospace" fill="#c2410c" font-weight="700">${drunkLbl} (&Delta;&theta;=${cfg.rope_jitter_std.toFixed(2)})</text>
+          <circle cx="${cx1}" cy="${cy}" r="${r}" fill="none" stroke="#e5e3dc" stroke-width="1.5" />
+          ${lLines}
+          <text x="145" y="66" text-anchor="middle" font-size="16" fill="#78756c">&rarr;</text>
+          <circle cx="${cx2}" cy="${cy}" r="${r}" fill="none" stroke="#e5e3dc" stroke-width="1.5" />
+          ${rLines}
+        `;
+      } else if (activeNodeId === "layer_skip") {
+        // Unified SOBER -> DRUNK: 5-layer vertical stack (all active vs bypassed)
+        const drawStack = (ox, isDrunk) => {
+          let s = "";
+          for (let i = 0; i < 5; i++) {
+            const y = 20 + i * 16;
+            const inMid = i >= 1 && i <= 3;
+            const skipped = isDrunk && inMid && detRand(i * 13 + 2) < cfg.layer_skip_prob;
+            if (skipped) {
+              s += `
+                <rect x="${ox + 18}" y="${y}" width="54" height="12" rx="3" fill="#f3f2ee" stroke="#d4d1c7" stroke-dasharray="2.5,1.5" />
+                <text x="${ox + 45}" y="${y + 9}" text-anchor="middle" font-size="7.5" font-family="monospace" fill="#a8a29e">L${i + 1}</text>
+                <path d="M${ox + 72},${y - 2} Q${ox + 92},${y + 6} ${ox + 72},${y + 14}" fill="none" stroke="#c2410c" stroke-width="1.8" />
+              `;
+            } else {
+              const stroke = isDrunk ? "#ea580c" : "#2563eb";
+              const fill = isDrunk ? "#fff7ed" : "#eff6ff";
+              s += `
+                <rect x="${ox + 18}" y="${y}" width="54" height="12" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="1.2" />
+                <text x="${ox + 45}" y="${y + 9}" text-anchor="middle" font-size="7.5" font-family="monospace" fill="${stroke}" font-weight="700">L${i + 1}</text>
+              `;
+            }
+          }
+          return s;
+        };
+        svgBody = `
+          <text x="64" y="12" text-anchor="middle" font-size="9" font-family="monospace" fill="#2563eb" font-weight="700">${soberLbl} (ALL)</text>
+          <text x="224" y="12" text-anchor="middle" font-size="9" font-family="monospace" fill="#c2410c" font-weight="700">${drunkLbl} (p=${cfg.layer_skip_prob.toFixed(2)})</text>
+          ${drawStack(18, false)}
+          <text x="145" y="64" text-anchor="middle" font-size="16" fill="#78756c">&rarr;</text>
+          ${drawStack(178, true)}
+        `;
+      } else if (activeNodeId === "ffn") {
+        // Unified SOBER -> DRUNK: mini 3-col MLP (full vs dropped/noisy hidden neurons)
+        const drawMlp = (ox, isDrunk) => {
+          const cols = [ox + 12, ox + 48, ox + 84];
+          const ys = [[38, 62, 86], [26, 44, 62, 80, 98], [38, 62, 86]];
+          const alive = ys[1].map((_, j) => !isDrunk || detRand(j * 29 + 4) >= cfg.ffn_dropout);
+          let edges = "", nodes = "";
+          ys[0].forEach(y1 => ys[1].forEach((y2, j) => {
+            edges += `<line x1="${cols[0]}" y1="${y1}" x2="${cols[1]}" y2="${y2}" stroke="${alive[j] ? (isDrunk ? "#fed7aa" : "#bfdbfe") : "#f3f2ee"}" stroke-width="1" />`;
+          }));
+          ys[1].forEach((y1, j) => ys[2].forEach(y2 => {
+            edges += `<line x1="${cols[1]}" y1="${y1}" x2="${cols[2]}" y2="${y2}" stroke="${alive[j] ? (isDrunk ? "#fdba74" : "#bfdbfe") : "#f3f2ee"}" stroke-width="1" />`;
+          }));
+          ys[0].forEach(y => { nodes += `<circle cx="${cols[0]}" cy="${y}" r="4" fill="${isDrunk ? "#fb923c" : "#2563eb"}" />`; });
+          ys[1].forEach((y, j) => {
+            if (alive[j]) {
+              const halo = (isDrunk && cfg.ffn_noise_std > 0) ? `<circle cx="${cols[1]}" cy="${y}" r="${(5 + cfg.ffn_noise_std * 16).toFixed(1)}" fill="rgba(194,65,12,0.16)" />` : "";
+              nodes += `${halo}<circle cx="${cols[1]}" cy="${y}" r="4" fill="${isDrunk ? "#c2410c" : "#1d4ed8"}" />`;
+            } else {
+              nodes += `<circle cx="${cols[1]}" cy="${y}" r="4" fill="#ffffff" stroke="#d4d1c7" stroke-dasharray="2,1.5" />`;
+            }
+          });
+          ys[2].forEach(y => { nodes += `<circle cx="${cols[2]}" cy="${y}" r="4" fill="${isDrunk ? "#fb923c" : "#2563eb"}" />`; });
+          return edges + nodes;
+        };
+        svgBody = `
+          <text x="64" y="12" text-anchor="middle" font-size="9" font-family="monospace" fill="#2563eb" font-weight="700">${soberLbl} (MLP)</text>
+          <text x="224" y="12" text-anchor="middle" font-size="9" font-family="monospace" fill="#c2410c" font-weight="700">${drunkLbl} (-${Math.round(cfg.ffn_dropout * 100)}%)</text>
+          ${drawMlp(16, false)}
+          <text x="145" y="64" text-anchor="middle" font-size="16" fill="#78756c">&rarr;</text>
+          ${drawMlp(176, true)}
+        `;
+      } else if (activeNodeId === "kv_cache") {
+        // Unified SOBER -> DRUNK: 6 KV slots (full blue cache vs evicted/blurred cache)
+        const total = 6, w = 14, gap = 3;
+        const maxSlots = cfg.kv_max_len > 0 ? clamp(Math.round(cfg.kv_max_len / 12), 2, 5) : 6;
+        const drawKv = (ox, isDrunk) => {
+          let s = "";
+          for (let i = 0; i < total; i++) {
+            const x = ox + i * (w + gap);
+            const isSink = i < 2;
+            let kept = true;
+            if (isDrunk && maxSlots < total) {
+              kept = cfg.kv_protect_sink
+                ? (isSink || i >= (total - (maxSlots - 2)))
+                : (i >= (total - maxSlots));
+            }
+            if (!kept) {
+              s += `
+                <rect x="${x}" y="34" width="${w}" height="46" rx="3" fill="#fef2f2" stroke="#fca5a5" stroke-dasharray="2.5,1.5" />
+                <line x1="${x + 3}" y1="40" x2="${x + w - 3}" y2="74" stroke="#ef4444" stroke-width="1.2" />
+              `;
+            } else {
+              const blurOp = isDrunk ? clamp(1 - cfg.kv_noise_std * 2.4 * ((total - i) / total), 0.35, 1.0) : (isSink ? 0.95 : 0.72);
+              const fill = (!isDrunk || (isSink && cfg.kv_protect_sink)) ? "#2563eb" : "#ea580c";
+              s += `
+                <rect x="${x}" y="34" width="${w}" height="46" rx="3" fill="${fill}" opacity="${blurOp.toFixed(2)}" />
+                <text x="${x + w / 2}" y="61" text-anchor="middle" font-size="8" font-family="monospace" fill="#ffffff" font-weight="700">${isSink ? "S" : "K"}</text>
+              `;
+            }
+            s += `<text x="${x + w / 2}" y="92" text-anchor="middle" font-size="7.5" font-family="monospace" fill="#78756c">${i}</text>`;
+          }
+          return s;
+        };
+        const rTitle = cfg.kv_max_len > 0 ? (cfg.kv_protect_sink ? "STREAMING" : "FIFO DROP") : `BLUR ${cfg.kv_noise_std.toFixed(2)}`;
+        svgBody = `
+          <text x="64" y="14" text-anchor="middle" font-size="9" font-family="monospace" fill="#2563eb" font-weight="700">${soberLbl} (FULL KV)</text>
+          <text x="224" y="14" text-anchor="middle" font-size="9" font-family="monospace" fill="#c2410c" font-weight="700">${drunkLbl} (${rTitle})</text>
+          ${drawKv(16, false)}
+          <text x="145" y="61" text-anchor="middle" font-size="16" fill="#78756c">&rarr;</text>
+          ${drawKv(176, true)}
+        `;
+      } else if (activeNodeId === "phase") {
+        // Unified SOBER -> DRUNK: Prefill + Decode boxes
+        const preDrunk = cfg.phase_mode === "both" || cfg.phase_mode === "prefill_only";
+        const decDrunk = cfg.phase_mode === "both" || cfg.phase_mode === "decode_only";
+        const drawPhase = (ox, pD, dD) => {
+          const pc = pD ? "#c2410c" : "#2563eb", pb = pD ? "#fff7ed" : "#eff6ff";
+          const dc = dD ? "#c2410c" : "#2563eb", db = dD ? "#fff7ed" : "#eff6ff";
+          let s = `
+            <rect x="${ox}" y="28" width="96" height="24" rx="5" fill="${pb}" stroke="${pc}" stroke-width="1.5" />
+            <text x="${ox + 48}" y="43" text-anchor="middle" font-size="8.5" font-family="monospace" fill="${pc}" font-weight="700">PREFILL</text>
+            <text x="${ox + 48}" y="63" text-anchor="middle" font-size="10" fill="#78756c">&darr;</text>
+          `;
+          for (let i = 0; i < 3; i++) {
+            const x = ox + i * 33;
+            s += `
+              <rect x="${x}" y="68" width="29" height="22" rx="4" fill="${db}" stroke="${dc}" stroke-width="1.4" />
+              <text x="${x + 14.5}" y="82" text-anchor="middle" font-size="8" font-family="monospace" fill="${dc}" font-weight="700">t+${i + 1}</text>
+            `;
+          }
+          return s;
+        };
+        svgBody = `
+          <text x="64" y="14" text-anchor="middle" font-size="9" font-family="monospace" fill="#2563eb" font-weight="700">${soberLbl}</text>
+          <text x="224" y="14" text-anchor="middle" font-size="9" font-family="monospace" fill="#c2410c" font-weight="700">${drunkLbl} (${cfg.phase_mode.toUpperCase()})</text>
+          ${drawPhase(16, false, false)}
+          <text x="145" y="64" text-anchor="middle" font-size="16" fill="#78756c">&rarr;</text>
+          ${drawPhase(176, preDrunk, decDrunk)}
+        `;
+      } else if (activeNodeId === "sampling") {
+        // Unified SOBER -> DRUNK: 5-bar probability distribution left vs right
+        const rawLogits = [3.6, 2.3, 1.5, 0.9, 0.3];
+        const soft = (arr) => {
+          const mx = Math.max(...arr);
+          const exps = arr.map(v => Math.exp(v - mx));
+          const sum = exps.reduce((a, b) => a + b, 0);
+          return exps.map(v => v / sum);
+        };
+        const pSober = soft(rawLogits.map(v => v / 0.7));
+        const pDrunk = soft(rawLogits.map((v, i) => {
+          let x = v + (detRand(i * 17 + 3) - 0.5) * cfg.logits_noise_std * 1.4;
+          if (i === 1 && cfg.repetition_penalty < 1.0) x = x / cfg.repetition_penalty;
+          return x / Math.max(cfg.temperature, 0.2);
+        }));
+        const drawBars = (ox, probs, color) => {
+          let s = `<line x1="${ox}" y1="90" x2="${ox + 96}" y2="90" stroke="#e5e3dc" stroke-width="1" />`;
+          probs.forEach((p, i) => {
+            const x = ox + 4 + i * 19;
+            const h = Math.max(4, p * 64);
+            s += `<rect x="${x}" y="${(90 - h).toFixed(1)}" width="13" height="${h.toFixed(1)}" rx="2.5" fill="${color}" opacity="${i === 0 ? 0.95 : 0.72}" />`;
+            s += `<text x="${x + 6.5}" y="101" text-anchor="middle" font-size="7.5" font-family="monospace" fill="#78756c">w${i + 1}</text>`;
+          });
+          return s;
+        };
+        svgBody = `
+          <text x="64" y="14" text-anchor="middle" font-size="9" font-family="monospace" fill="#2563eb" font-weight="700">${soberLbl} (T=0.7)</text>
+          <text x="224" y="14" text-anchor="middle" font-size="9" font-family="monospace" fill="#c2410c" font-weight="700">${drunkLbl} (T=${cfg.temperature.toFixed(1)})</text>
+          ${drawBars(16, pSober, "#2563eb")}
+          <text x="145" y="62" text-anchor="middle" font-size="16" fill="#78756c">&rarr;</text>
+          ${drawBars(176, pDrunk, "#ea580c")}
+        `;
+      } else {
+        // Unified SOBER -> DRUNK: 5-module baseline vs cocktail mix
+        const stages = [
+          ["E", clamp(cfg.embedding_noise_std / 0.15, 0, 1)],
+          ["A", clamp((1 - cfg.attn_keep_ratio) / 0.6, 0, 1)],
+          ["S", clamp(cfg.layer_skip_prob / 0.25, 0, 1)],
+          ["K", clamp(cfg.kv_noise_std / 0.15, 0, 1)],
+          ["T", clamp((cfg.temperature - 0.7) / 0.8, 0, 1)],
+        ];
+        const drawProfile = (ox, isDrunk) => {
+          let s = "";
+          stages.forEach(([lbl, lvl], i) => {
+            const x = ox + 4 + i * 19;
+            const h = isDrunk ? Math.max(8, lvl * 60) : 8;
+            s += `<rect x="${x}" y="26" width="13" height="62" rx="3" fill="#f3f2ee" />`;
+            s += `<rect x="${x}" y="${(88 - h).toFixed(1)}" width="13" height="${h.toFixed(1)}" rx="3" fill="${isDrunk ? "#ea580c" : "#93c5fd"}" />`;
+            s += `<text x="${x + 6.5}" y="100" text-anchor="middle" font-size="7.5" font-family="monospace" fill="#78756c">${lbl}</text>`;
+          });
+          return s;
+        };
+        svgBody = `
+          <text x="64" y="14" text-anchor="middle" font-size="9" font-family="monospace" fill="#2563eb" font-weight="700">${soberLbl} (0%)</text>
+          <text x="224" y="14" text-anchor="middle" font-size="9" font-family="monospace" fill="#c2410c" font-weight="700">${drunkLbl} (MIX)</text>
+          ${drawProfile(16, false)}
+          <text x="145" y="62" text-anchor="middle" font-size="16" fill="#78756c">&rarr;</text>
+          ${drawProfile(176, true)}
+        `;
+      }
+
+      wrap.innerHTML = `<svg viewBox="0 0 290 110" preserveAspectRatio="xMidYMid meet">${svgBody}</svg>`;
+    }
+
+    function renderFocusedControls() {
+      const spec = NODE_SPECS[activeNodeId];
+      const nodeInfo = L.nodes[activeNodeId];
+      document.getElementById("focusedNodeTag").textContent = nodeInfo.title;
+
+      // Sub-presets (e.g., for Self-Attention: 1/x Sparse vs Unplug Sink vs Blurred Focus)
+      const subWrap = document.getElementById("subPresetsWrap");
+      subWrap.innerHTML = "";
+      if (spec.subPresets && spec.subPresets.length) {
+        spec.subPresets.forEach(pid => {
+          const pLoc = L.presets && L.presets[pid];
+          if (!pLoc) return;
+          const chip = document.createElement("button");
+          chip.className = "sub-chip" + (pid === activeSubPresetId ? " active" : "");
+          chip.textContent = pLoc.name;
+          chip.addEventListener("click", () => {
+            activeSubPresetId = pid;
+            const pObj = presetsById[pid];
+            if (pObj) {
+              baseNodeConfig = { ...DEFAULT_CONFIG, ...pObj.config };
+              drinkCount = 2;
+              currentConfig = scaleConfig(baseNodeConfig, L.drink_levels[drinkCount].scale);
+              renderDrinkBar();
+              renderFocusedControls();
+              renderLesson(true);
+            }
+          });
+          subWrap.appendChild(chip);
+        });
+      }
+
+      // Render ONLY the 1-5 controls belonging to this single node
+      const box = document.getElementById("focusedControls");
+      box.innerHTML = "";
+      spec.controls.forEach(c => {
+        if (c.type === "range") {
+          const val = currentConfig[c.key];
+          const div = document.createElement("div");
+          div.className = "ctrl";
+          div.innerHTML = `
+            <div class="ctrl-head">
+              <label>${L[c.label]}</label>
+              <span class="ctrl-val" id="val_${c.key}">${c.fmt(val)}</span>
+            </div>
+            <input type="range" id="ctrl_${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${val}" />
+            ${c.hint ? `<div class="ctrl-hint">${L[c.hint]}</div>` : ""}
+          `;
+          box.appendChild(div);
+          div.querySelector("input").addEventListener("input", e => {
+            const v = c.int ? Math.round(Number(e.target.value)) : Number(e.target.value);
+            currentConfig[c.key] = v;
+            div.querySelector(".ctrl-val").textContent = c.fmt(v);
+            renderMechanismDiagram();
+          });
+        } else if (c.type === "toggle") {
+          const checked = Boolean(currentConfig[c.key]);
+          const div = document.createElement("div");
+          div.className = "toggle-row";
+          div.innerHTML = `
+            <label for="ctrl_${c.key}">${L[c.label]}</label>
+            <input type="checkbox" id="ctrl_${c.key}" ${checked ? "checked" : ""} />
+          `;
+          box.appendChild(div);
+          div.querySelector("input").addEventListener("change", e => {
+            currentConfig[c.key] = e.target.checked;
+            if (c.key === "attn_protect_sink") currentConfig.attn_sink_tokens = e.target.checked ? 2 : 0;
+            if (c.key === "kv_protect_sink") currentConfig.kv_sink_tokens = e.target.checked ? 4 : 0;
+            renderMechanismDiagram();
+          });
+        } else if (c.type === "select") {
+          const div = document.createElement("div");
+          div.className = "ctrl";
+          const opts = c.options.map(([val, lk]) =>
+            `<option value="${val}" ${currentConfig[c.key] === val ? "selected" : ""}>${L[lk]}</option>`
+          ).join("");
+          div.innerHTML = `
+            <div class="ctrl-head"><label>${L[c.label]}</label></div>
+            <select id="ctrl_${c.key}">${opts}</select>
+          `;
+          box.appendChild(div);
+          div.querySelector("select").addEventListener("change", e => {
+            currentConfig[c.key] = e.target.value;
+            renderMechanismDiagram();
+          });
+        }
+      });
+      renderMechanismDiagram();
+    }
+
+    function renderLesson(updatePrompt) {
+      const nodeInfo = L.nodes[activeNodeId];
+      let title = `${nodeInfo.title} · ${nodeInfo.sub}`;
+      let lesson = nodeInfo.lesson;
+      let prompt = nodeInfo.prompt;
+
+      if (activeNodeId === "attention" && activeSubPresetId && L.presets[activeSubPresetId]) {
+        const sub = L.presets[activeSubPresetId];
+        title = `${sub.name}`;
+        lesson = sub.lesson;
+        prompt = sub.recommended_prompt;
+      }
+      document.getElementById("lessonTitle").textContent = title;
+      document.getElementById("lessonText").textContent = lesson;
+      if (updatePrompt) {
+        document.getElementById("promptInput").value = prompt;
+      }
+    }
+
+    function selectNode(nodeId, updatePrompt) {
+      activeNodeId = nodeId;
+      const spec = NODE_SPECS[nodeId];
+      activeSubPresetId = spec.subPresets ? spec.subPresets[0] : null;
+      baseNodeConfig = { ...DEFAULT_CONFIG, ...spec.base };
+      drinkCount = 2;
+      currentConfig = scaleConfig(baseNodeConfig, L.drink_levels[drinkCount].scale);
+      renderDiagram();
+      renderDrinkBar();
+      renderFocusedControls();
+      renderLesson(updatePrompt);
+    }
+
+    function renderDrinkBar() {
+      if (!L.drink_levels) return;
+      const lvl = L.drink_levels[drinkCount] || L.drink_levels[0];
+      document.getElementById("drinkStatusLabel").textContent = `${lvl.label} · ${drinkCount} ${L.drink_unit}`;
+      document.getElementById("drinkBacPill").textContent = `BAC ${lvl.bac} · ${lvl.scale.toFixed(2)}x`;
+
+      const glasses = document.getElementById("drinkGlasses");
+      glasses.innerHTML = "";
+      for (let i = 1; i <= MAX_DRINKS; i++) {
+        const dot = document.createElement("div");
+        dot.className = "glass-dot" + (i <= drinkCount ? " filled" : "");
+        dot.innerHTML = "&#129347;";
+        dot.title = `${i} ${L.drink_unit}`;
+        dot.addEventListener("click", () => setDrinkCount(i));
+        glasses.appendChild(dot);
+      }
+
+      document.getElementById("soberUpBtn").disabled = drinkCount <= 0;
+      document.getElementById("anotherDrinkBtn").disabled = drinkCount >= MAX_DRINKS;
+    }
+
+    function setDrinkCount(newCount) {
+      drinkCount = clamp(newCount, 0, MAX_DRINKS);
+      const scale = L.drink_levels[drinkCount].scale;
+      currentConfig = scaleConfig(baseNodeConfig, scale);
+      renderDrinkBar();
+      renderFocusedControls();
+    }
+
+    async function loadLocale(lang) {
+      if (!localeCache[lang]) {
+        localeCache[lang] = await fetch(`/locales/${lang}.json`).then(r => r.json());
+      }
+      currentLang = lang;
+      localStorage.setItem("drunken_lang", lang);
+      L = localeCache[lang];
+      document.documentElement.lang = lang;
+      document.title = L.title;
+
+      document.getElementById("langEnBtn").classList.toggle("active", lang === "en");
+      document.getElementById("langZhBtn").classList.toggle("active", lang === "zh");
+
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.dataset.i18n;
+        if (L[key] !== undefined) el.textContent = L[key];
+      });
+      document.getElementById("promptInput").placeholder = L.prompt_placeholder;
+
+      if (modelMeta) updateModelPill(modelMeta);
+      renderDiagram();
+      renderDrinkBar();
+      renderFocusedControls();
+      renderLesson(false);
+      renderInitialMetrics();
+    }
+
+    function updateModelPill(meta) {
+      modelMeta = meta;
+      const pill = document.getElementById("modelMetaPill");
+      if (!meta) return;
+      pill.textContent = `${meta.architecture} · ${meta.num_layers}L · ${meta.num_heads}Q/${meta.num_kv_heads}KV · ${meta.device.toUpperCase()} ${meta.dtype}`;
+      pill.classList.add("live");
+    }
+
+    function renderInitialMetrics() {
+      if (!isRunning) {
+        document.getElementById("soberStatus").textContent = L.status_ready;
+        document.getElementById("drunkStatus").textContent = L.status_ready;
+        document.getElementById("samplePhaseTag").textContent = L.telemetry_waiting;
+        if (!document.getElementById("topCandidatesBars").children.length) {
+          document.getElementById("topCandidatesBars").innerHTML =
+            `<div style="color:var(--muted);font-size:12px;">${L.telemetry_sampling_hint}</div>`;
+        }
+      }
+      if (!soberEntropies.length) {
+        document.getElementById("soberMetrics").innerHTML = `
+          <span class="metric-chip">${L.metric_prefill}: <b>-</b></span>
+          <span class="metric-chip">${L.metric_tokens}: <b>0</b></span>
+          <span class="metric-chip">${L.metric_entropy}: <b>-</b></span>
+        `;
+      }
+      if (!drunkEntropies.length) {
+        document.getElementById("drunkMetrics").innerHTML = `
+          <span class="metric-chip">${L.metric_prefill}: <b>-</b></span>
+          <span class="metric-chip">${L.metric_kept}: <b>100%</b></span>
+          <span class="metric-chip">${L.metric_kv}: <b>0/0</b></span>
+          <span class="metric-chip">${L.metric_entropy}: <b>-</b></span>
+        `;
+      }
+    }
+
+    document.getElementById("soberUpBtn").addEventListener("click", () => setDrinkCount(drinkCount - 1));
+    document.getElementById("anotherDrinkBtn").addEventListener("click", () => setDrinkCount(drinkCount + 1));
+    document.getElementById("langEnBtn").addEventListener("click", () => loadLocale("en").then(() => renderLesson(true)));
+    document.getElementById("langZhBtn").addEventListener("click", () => loadLocale("zh").then(() => renderLesson(true)));
+
+    document.getElementById("loadModelBtn").addEventListener("click", async () => {
+      const modelId = document.getElementById("modelSelect").value;
+      const pill = document.getElementById("modelMetaPill");
+      pill.textContent = L.loading;
+      pill.classList.remove("live");
+      const res = await fetch("/api/load", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model_id: modelId }),
+      });
+      const data = await res.json();
+      if (data.model) updateModelPill(data.model);
+    });
+
+    function renderTopCandidates(candidates, lane, phase) {
+      const wrap = document.getElementById("topCandidatesBars");
+      document.getElementById("samplePhaseTag").textContent = `${lane.toUpperCase()} · ${phase.toUpperCase()}`;
+      wrap.innerHTML = "";
+      for (const c of candidates) {
+        const displayTok = JSON.stringify(c.text).slice(1, -1) || " ";
+        const row = document.createElement("div");
+        row.className = "bar-row";
+        row.innerHTML = `
+          <div class="tok-pill" title="${escapeHtml(displayTok)}">${escapeHtml(displayTok)}</div>
+          <div class="bar-track">
+            <div class="bar-fill-raw" style="width:${Math.min(100, c.raw_prob * 100)}%"></div>
+            <div class="bar-fill-final" style="width:${Math.min(100, c.prob * 100)}%"></div>
+          </div>
+          <div style="text-align:right;color:var(--muted);">
+            <span style="color:var(--sober);">${(c.raw_prob * 100).toFixed(0)}%</span> &rarr;
+            <b style="color:var(--drunk);">${(c.prob * 100).toFixed(0)}%</b>
+          </div>
+        `;
+        wrap.appendChild(row);
+      }
+    }
+
+    function renderEntropyChart() {
+      const svg = document.getElementById("entropyChart");
+      const maxLen = Math.max(soberEntropies.length, drunkEntropies.length, 10);
+      const maxVal = Math.max(3.5, ...soberEntropies, ...drunkEntropies);
+      const toPath = (arr) => {
+        if (!arr.length) return "";
+        return arr.map((v, i) => {
+          const x = (i / Math.max(1, maxLen - 1)) * 316 + 2;
+          const y = 56 - (v / maxVal) * 50;
+          return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(" ");
+      };
+      svg.innerHTML = `
+        <path d="${toPath(soberEntropies)}" fill="none" stroke="#2563eb" stroke-width="2" />
+        <path d="${toPath(drunkEntropies)}" fill="none" stroke="#c2410c" stroke-width="2" />
+      `;
+      const sLast = soberEntropies.length ? soberEntropies[soberEntropies.length - 1].toFixed(2) : "-";
+      const dLast = drunkEntropies.length ? drunkEntropies[drunkEntropies.length - 1].toFixed(2) : "-";
+      document.getElementById("entropyValLabel").textContent = `Sober: ${sLast} | Drunk: ${dLast}`;
+    }
+
+    async function runExperiment(runSober) {
+      if (isRunning) return;
+      isRunning = true;
+      currentAbortController = new AbortController();
+      activeLane = null;
+      document.getElementById("runCompareBtn").disabled = true;
+      document.getElementById("runDrunkOnlyBtn").disabled = true;
+      document.getElementById("stopBtn").disabled = false;
+
+      const modelId = document.getElementById("modelSelect").value;
+      const prompt = document.getElementById("promptInput").value.trim();
+      const maxNewTokens = parseInt(document.getElementById("maxTokens").value || "140", 10);
+      const drunkConfig = { ...currentConfig, seed: parseInt(document.getElementById("seedInput").value || "42", 10) };
+
+      if (runSober) {
+        document.getElementById("soberOutput").innerHTML = "";
+        document.getElementById("soberStatus").textContent = L.status_waiting;
+        soberEntropies = [];
+      }
+      document.getElementById("drunkOutput").innerHTML = "";
+      document.getElementById("drunkStatus").textContent = L.status_waiting;
+      drunkEntropies = [];
+      renderEntropyChart();
+
+      const stats = {
+        sober: { prefillMs: "-", tokens: 0, text: "" },
+        drunk: { prefillMs: "-", tokens: 0, text: "", kept: 1.0, kvLen: 0, kvEvict: 0 },
+      };
+
+      try {
+        const resp = await fetch("/api/compare/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: currentAbortController.signal,
+          body: JSON.stringify({
+            model_id: modelId,
+            prompt,
+            max_new_tokens: maxNewTokens,
+            run_sober: runSober,
+            drunk_config: drunkConfig,
+          }),
+        });
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split("\n\n");
+          buffer = parts.pop() || "";
+
+          for (const part of parts) {
+            if (!part.startsWith("data: ")) continue;
+            const ev = JSON.parse(part.slice(6));
+
+            if (ev.type === "model_ready") {
+              updateModelPill(ev.model);
+            } else if (ev.type === "lane_start") {
+              activeLane = ev.lane;
+              document.getElementById(ev.lane + "Status").textContent = L.status_generating;
+            } else if (ev.type === "token") {
+              const lane = ev.lane;
+              const s = stats[lane];
+              s.tokens += 1;
+              s.text += ev.delta;
+              if (ev.phase === "prefill") s.prefillMs = ev.latency_ms + "ms";
+
+              const outEl = document.getElementById(lane + "Output");
+              outEl.innerHTML = renderMarkdown(s.text);
+              outEl.scrollTop = outEl.scrollHeight;
+
+              const ent = ev.sampling.entropy;
+              if (lane === "sober") {
+                soberEntropies.push(ent);
+                const avgE = (soberEntropies.reduce((a, b) => a + b, 0) / soberEntropies.length).toFixed(2);
+                document.getElementById("soberMetrics").innerHTML = `
+                  <span class="metric-chip">${L.metric_prefill}: <b>${s.prefillMs}</b></span>
+                  <span class="metric-chip">${L.metric_tokens}: <b>${s.tokens}</b></span>
+                  <span class="metric-chip">${L.metric_entropy}: <b>${avgE}</b></span>
+                `;
+              } else {
+                drunkEntropies.push(ent);
+                const avgE = (drunkEntropies.reduce((a, b) => a + b, 0) / drunkEntropies.length).toFixed(2);
+                const p = ev.probe;
+                s.kept = p.attn_kept_ratio_actual;
+                s.kvLen = p.kv_seq_len;
+                s.kvEvict = p.kv_evicted_total;
+                document.getElementById("drunkMetrics").innerHTML = `
+                  <span class="metric-chip">${L.metric_prefill}: <b>${s.prefillMs}</b></span>
+                  <span class="metric-chip">${L.metric_kept}: <b>${Math.round(s.kept * 100)}%</b></span>
+                  <span class="metric-chip">${L.metric_kv}: <b>${s.kvLen}/${s.kvEvict}</b></span>
+                  <span class="metric-chip">${L.metric_entropy}: <b>${avgE}</b></span>
+                `;
+                document.getElementById("probeStepTag").textContent = `Step ${ev.step} · ${ev.phase.toUpperCase()} (${ev.latency_ms}ms)`;
+                document.getElementById("probeKvVal").textContent = `${p.kv_seq_len} / ${p.kv_evicted_total}`;
+                document.getElementById("probeAttnVal").textContent = `${p.skipped_count} ${L.probe_layers_unit} / ${Math.round(p.attn_kept_ratio_actual * 100)}%`;
+              }
+
+              renderTopCandidates(ev.sampling.top_candidates, lane, ev.phase);
+              renderEntropyChart();
+            } else if (ev.type === "done") {
+              document.getElementById(ev.lane + "Status").textContent = `${L.status_done} (${ev.total_tokens} tok)`;
+            } else if (ev.type === "error") {
+              document.getElementById("drunkStatus").textContent = L.status_error;
+              document.getElementById("drunkOutput").textContent = "Error: " + ev.message;
+            }
+          }
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          if (activeLane) {
+            document.getElementById(activeLane + "Status").textContent = L.status_stopped;
+          }
+          if (runSober && document.getElementById("soberStatus").textContent === L.status_waiting) {
+            document.getElementById("soberStatus").textContent = L.status_stopped;
+          }
+          if (document.getElementById("drunkStatus").textContent === L.status_waiting) {
+            document.getElementById("drunkStatus").textContent = L.status_stopped;
+          }
+        } else {
+          document.getElementById("drunkOutput").textContent = "Request failed: " + err;
+        }
+      } finally {
+        isRunning = false;
+        currentAbortController = null;
+        activeLane = null;
+        document.getElementById("runCompareBtn").disabled = false;
+        document.getElementById("runDrunkOnlyBtn").disabled = false;
+        document.getElementById("stopBtn").disabled = true;
+      }
+    }
+
+    document.getElementById("runCompareBtn").addEventListener("click", () => runExperiment(true));
+    document.getElementById("runDrunkOnlyBtn").addEventListener("click", () => runExperiment(false));
+    document.getElementById("stopBtn").addEventListener("click", () => {
+      if (currentAbortController) currentAbortController.abort();
+    });
+
+    async function init() {
+      const [mRes, pRes] = await Promise.all([
+        fetch("/api/models").then(r => r.json()),
+        fetch("/api/presets").then(r => r.json()),
+      ]);
+
+      const sel = document.getElementById("modelSelect");
+      sel.innerHTML = "";
+      for (const m of mRes.models) {
+        const opt = document.createElement("option");
+        opt.value = m.model_id;
+        opt.textContent = `${m.model_id} (${m.num_layers}L · ${m.architecture})`;
+        sel.appendChild(opt);
+      }
+      if (mRes.loaded_model) updateModelPill(mRes.loaded_model);
+
+      for (const p of pRes.presets) presetsById[p.id] = p;
+      await loadLocale(currentLang);
+      selectNode("attention", true);
+    }
+
+    init();
+  </script>
+</body>
+</html>
