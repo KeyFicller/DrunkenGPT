@@ -4,9 +4,9 @@
  * Residual Skip, FFN, KV Cache, and Sampling run transparently in Float32Array.
  */
 
-import { bf16SliceToF32, fetchJsonWithCache, fetchWithCache, getPackedBf16U32, parseSafetensors } from "./safetensors.js?v=5";
-import { BPETokenizer } from "./tokenizer.js?v=5";
-import { MatVecBackend } from "./webgpu_matvec.js?v=5";
+import { bf16SliceToF32, fetchJsonWithCache, fetchWithCache, parseSafetensors } from "./safetensors.js?v=6";
+import { BPETokenizer } from "./tokenizer.js?v=6";
+import { MatVecBackend } from "./webgpu_matvec.js?v=6";
 
 export const BROWSER_MODELS = [
   {
@@ -85,7 +85,7 @@ export class BrowserDrunkenEngine {
     return {
       model_id: this.modelId,
       architecture: (this.config.architectures && this.config.architectures[0]) || this.config.model_type,
-      device: this.backend.mode === "webgpu" ? "WebGPU" : "CPU",
+      device: this.backend.mode,
       dtype: "bf16",
       num_layers: this.config.num_hidden_layers,
       num_heads: this.config.num_attention_heads,
@@ -125,18 +125,14 @@ export class BrowserDrunkenEngine {
       });
     });
 
-    onStatus?.({ stage: "upload", message: `Uploading tensors to ${mode.toUpperCase()}...`, progress: 1 });
+    onStatus?.({ stage: "upload", message: `Sharding tensors across ${mode}...`, progress: 1 });
     const tensors = parseSafetensors(weightsBuf);
 
-    // Tied embedding & LM head (fallback to separate lm_head.weight if not tied)
-    this.embedMeta = tensors.get("model.embed_tokens.weight");
-    const lmHeadMeta = tensors.get("lm_head.weight") || this.embedMeta;
-    this.backend.registerWeight(
-      "lm_head",
-      lmHeadMeta.shape[0],
-      lmHeadMeta.shape[1],
-      getPackedBf16U32(lmHeadMeta)
-    );
+    // Keep only compact embedding table slice for token lookups (~272 MB for Qwen2.5, ~56 MB for SmolLM2)
+    const rawEmbed = tensors.get("model.embed_tokens.weight");
+    const embedCopy = new Uint8Array(rawEmbed.byteLen);
+    embedCopy.set(new Uint8Array(rawEmbed.buffer, rawEmbed.byteStart, rawEmbed.byteLen));
+    this.embedMeta = { byteStart: 0, byteLen: rawEmbed.byteLen, buffer: embedCopy.buffer };
 
     const fnMeta = tensors.get("model.norm.weight");
     this.finalNormWeight = bf16SliceToF32(fnMeta.buffer, fnMeta.byteStart, cfg.hidden_size);
@@ -160,23 +156,9 @@ export class BrowserDrunkenEngine {
         k: kb ? bf16SliceToF32(kb.buffer, kb.byteStart, kb.shape[0]) : null,
         v: vb ? bf16SliceToF32(vb.buffer, vb.byteStart, vb.shape[0]) : null,
       });
-
-      const names = [
-        "self_attn.q_proj",
-        "self_attn.k_proj",
-        "self_attn.v_proj",
-        "self_attn.o_proj",
-        "mlp.gate_proj",
-        "mlp.up_proj",
-        "mlp.down_proj",
-      ];
-      for (const n of names) {
-        const full = `${p}.${n}.weight`;
-        const meta = tensors.get(full);
-        this.backend.registerWeight(`${p}.${n}`, meta.shape[0], meta.shape[1], getPackedBf16U32(meta));
-      }
-      this.backend.registerFusedMlp(p);
     }
+
+    await this.backend.uploadModel(cfg, tensors);
 
     // Precompute RoPE inverse frequencies
     const headDim = cfg.hidden_size / cfg.num_attention_heads;
@@ -254,11 +236,8 @@ export class BrowserDrunkenEngine {
       const residuals = xs;
       const normedList = xs.map(x => rmsNorm(x, this.normWeights[l].ln1, eps));
 
-      // Batched Q, K, V projections for all T tokens at once
-      const [qList, kList, vList] = await this.backend.matmulBatchList(
-        [`${p}.self_attn.q_proj`, `${p}.self_attn.k_proj`, `${p}.self_attn.v_proj`],
-        normedList
-      );
+      // Batched Q, K, V projections in local WASM SIMD128 (4x tiled)
+      const [qList, kList, vList] = this.backend.qkvList(l, normedList);
       const biases = this.attnBiases[l];
       const ropeJit = active ? cfg.rope_jitter_std : 0;
       const layerCache = kvCache[l];
@@ -353,8 +332,8 @@ export class BrowserDrunkenEngine {
         }
       }
 
-      // Batched o_proj
-      const oList = await this.backend.matmulList(`${p}.self_attn.o_proj`, attnOutList);
+      // Batched o_proj in local WASM SIMD128
+      const oList = this.backend.oProjList(l, attnOutList);
       const postAttnList = new Array(T);
       const normed2List = new Array(T);
       for (let t = 0; t < T; t++) {
@@ -365,22 +344,8 @@ export class BrowserDrunkenEngine {
         normed2List[t] = rmsNorm(pa, this.normWeights[l].ln2, eps);
       }
 
-      // Batched SwiGLU MLP
-      const [gateList, upList] = await this.backend.matmulBatchList(
-        [`${p}.mlp.gate_proj`, `${p}.mlp.up_proj`],
-        normed2List
-      );
-      const interList = new Array(T);
-      for (let t = 0; t < T; t++) {
-        const gArr = gateList[t], uArr = upList[t];
-        const inter = new Float32Array(gArr.length);
-        for (let i = 0; i < gArr.length; i++) {
-          const g = gArr[i];
-          inter[i] = (g / (1.0 + Math.exp(-g))) * uArr[i];
-        }
-        interList[t] = inter;
-      }
-      const ffnList = await this.backend.matmulList(`${p}.mlp.down_proj`, interList);
+      // 4-Worker Tensor-Parallel Batched SwiGLU MLP (1 parallel barrier for all T tokens!)
+      const ffnList = await this.backend.fusedSwiGluMlpList(l, normed2List);
 
       xs = new Array(T);
       for (let t = 0; t < T; t++) {
@@ -401,7 +366,7 @@ export class BrowserDrunkenEngine {
     }
 
     const finalNormed = rmsNorm(xs[T - 1], this.finalNormWeight, eps);
-    return await this.backend.matvec("lm_head", finalNormed);
+    return await this.backend.lmHead(finalNormed);
   }
 
   async _forwardOneToken(tokenId, pos, phase, kvCache, cfg, rng, probe, computeLogits = true) {
@@ -438,11 +403,8 @@ export class BrowserDrunkenEngine {
       const residualIn = x;
       const normed = rmsNorm(x, this.normWeights[l].ln1, eps);
 
-      // Q, K, V projections in 1 GPU batch (+ optional Qwen2 biases)
-      const [q, k, v] = await this.backend.matvecBatch(
-        [`${p}.self_attn.q_proj`, `${p}.self_attn.k_proj`, `${p}.self_attn.v_proj`],
-        normed
-      );
+      // Q, K, V projections in local WASM SIMD128 (+ optional Qwen2 biases)
+      const [q, k, v] = this.backend.qkv(l, normed);
       const biases = this.attnBiases[l];
       if (biases.q) for (let i = 0; i < q.length; i++) q[i] += biases.q[i];
       if (biases.k) for (let i = 0; i < k.length; i++) k[i] += biases.k[i];
@@ -576,13 +538,13 @@ export class BrowserDrunkenEngine {
         }
       }
 
-      const oProj = await this.backend.matvec(`${p}.self_attn.o_proj`, attnOut);
+      const oProj = this.backend.oProj(l, attnOut);
       const postAttn = new Float32Array(H);
       for (let i = 0; i < H; i++) postAttn[i] = residualIn[i] + oProj[i];
 
-      // SwiGLU FFN (use fused single-submit GPU MLP when FFN perturbation is off)
+      // 4-Worker Tensor-Parallel SwiGLU MLP
       const normed2 = rmsNorm(postAttn, this.normWeights[l].ln2, eps);
-      const ffnOut = await this.backend.fusedSwiGluMlp(p, normed2);
+      const ffnOut = await this.backend.fusedSwiGluMlp(l, normed2);
 
       if (active && cfg.ffn_dropout > 0) {
         const scale = 1.0 / Math.max(1 - cfg.ffn_dropout, 0.1);
@@ -601,7 +563,7 @@ export class BrowserDrunkenEngine {
 
     if (!computeLogits) return null;
     const finalNormed = rmsNorm(x, this.finalNormWeight, eps);
-    return await this.backend.matvec("lm_head", finalNormed);
+    return await this.backend.lmHead(finalNormed);
   }
 
   _sample(rawLogits, generatedIds, cfg, rng) {
