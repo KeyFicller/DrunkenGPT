@@ -8,7 +8,23 @@ import { bf16SliceToF32, fetchJsonWithCache, fetchWithCache, getPackedBf16U32, p
 import { BPETokenizer } from "./tokenizer.js";
 import { MatVecBackend } from "./webgpu_matvec.js";
 
-const MODEL_BASE = "https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main";
+export const BROWSER_MODELS = [
+  {
+    id: "Qwen/Qwen2.5-0.5B-Instruct",
+    label: "Qwen/Qwen2.5-0.5B-Instruct (ZH+EN · 942 MB)",
+    sizeMb: 942,
+  },
+  {
+    id: "HuggingFaceTB/SmolLM2-135M-Instruct",
+    label: "HuggingFaceTB/SmolLM2-135M-Instruct (EN Fast · 269 MB)",
+    sizeMb: 269,
+  },
+  {
+    id: "HuggingFaceTB/SmolLM2-360M-Instruct",
+    label: "HuggingFaceTB/SmolLM2-360M-Instruct (EN · 724 MB)",
+    sizeMb: 724,
+  },
+];
 
 /** Mulberry32 deterministic PRNG for reproducible Sober vs Drunk runs. */
 function makeRng(seed) {
@@ -53,11 +69,13 @@ function rmsNorm(x, weight, eps) {
 export class BrowserDrunkenEngine {
   constructor() {
     this.loaded = false;
+    this.modelId = null;
     this.config = null;
     this.tokenizer = null;
     this.backend = new MatVecBackend();
     this.embedMeta = null;
     this.normWeights = [];
+    this.attnBiases = [];
     this.finalNormWeight = null;
     this.invFreq = null;
   }
@@ -65,8 +83,8 @@ export class BrowserDrunkenEngine {
   metadata() {
     if (!this.config) return null;
     return {
-      model_id: "SmolLM2-135M-Instruct",
-      architecture: "LlamaForCausalLM",
+      model_id: this.modelId,
+      architecture: (this.config.architectures && this.config.architectures[0]) || this.config.model_type,
       device: this.backend.mode === "webgpu" ? "WebGPU" : "CPU",
       dtype: "bf16",
       num_layers: this.config.num_hidden_layers,
@@ -76,23 +94,30 @@ export class BrowserDrunkenEngine {
     };
   }
 
-  async load(onStatus) {
-    if (this.loaded) return this.metadata();
+  async load(modelId, onStatus) {
+    const targetId = modelId || BROWSER_MODELS[0].id;
+    if (this.loaded && this.modelId === targetId) return this.metadata();
+
+    this.loaded = false;
+    this.backend.clearWeights();
+
+    const modelBase = `https://huggingface.co/${targetId}/resolve/main`;
     onStatus?.({ stage: "init", message: "Initializing WebGPU..." });
     const mode = await this.backend.init();
 
-    onStatus?.({ stage: "config", message: "Fetching config & tokenizer..." });
+    onStatus?.({ stage: "config", message: `Fetching config & tokenizer for ${targetId}...` });
     const [cfg, tokJson] = await Promise.all([
-      fetchJsonWithCache(`${MODEL_BASE}/config.json`),
-      fetchJsonWithCache(`${MODEL_BASE}/tokenizer.json`),
+      fetchJsonWithCache(`${modelBase}/config.json`),
+      fetchJsonWithCache(`${modelBase}/tokenizer.json`),
     ]);
     this.config = cfg;
     this.tokenizer = new BPETokenizer(tokJson);
 
-    onStatus?.({ stage: "weights", message: "Downloading SmolLM2-135M weights (269 MB, cached after 1st load)...", progress: 0 });
-    const weightsBuf = await fetchWithCache(`${MODEL_BASE}/model.safetensors`, (loaded, total, fromCache) => {
+    onStatus?.({ stage: "weights", message: `Downloading ${targetId} weights (cached after 1st load)...`, progress: 0 });
+    const weightsBuf = await fetchWithCache(`${modelBase}/model.safetensors`, (loaded, total, fromCache) => {
       onStatus?.({
         stage: "weights",
+        modelId: targetId,
         loaded,
         total,
         fromCache,
@@ -103,19 +128,21 @@ export class BrowserDrunkenEngine {
     onStatus?.({ stage: "upload", message: `Uploading tensors to ${mode.toUpperCase()}...`, progress: 1 });
     const tensors = parseSafetensors(weightsBuf);
 
-    // Tied embedding & LM head
+    // Tied embedding & LM head (fallback to separate lm_head.weight if not tied)
     this.embedMeta = tensors.get("model.embed_tokens.weight");
+    const lmHeadMeta = tensors.get("lm_head.weight") || this.embedMeta;
     this.backend.registerWeight(
       "lm_head",
-      cfg.vocab_size,
-      cfg.hidden_size,
-      getPackedBf16U32(this.embedMeta)
+      lmHeadMeta.shape[0],
+      lmHeadMeta.shape[1],
+      getPackedBf16U32(lmHeadMeta)
     );
 
     const fnMeta = tensors.get("model.norm.weight");
     this.finalNormWeight = bf16SliceToF32(fnMeta.buffer, fnMeta.byteStart, cfg.hidden_size);
 
     this.normWeights = [];
+    this.attnBiases = [];
     for (let l = 0; l < cfg.num_hidden_layers; l++) {
       const p = `model.layers.${l}`;
       const ln1 = tensors.get(`${p}.input_layernorm.weight`);
@@ -123,6 +150,15 @@ export class BrowserDrunkenEngine {
       this.normWeights.push({
         ln1: bf16SliceToF32(ln1.buffer, ln1.byteStart, cfg.hidden_size),
         ln2: bf16SliceToF32(ln2.buffer, ln2.byteStart, cfg.hidden_size),
+      });
+
+      const qb = tensors.get(`${p}.self_attn.q_proj.bias`);
+      const kb = tensors.get(`${p}.self_attn.k_proj.bias`);
+      const vb = tensors.get(`${p}.self_attn.v_proj.bias`);
+      this.attnBiases.push({
+        q: qb ? bf16SliceToF32(qb.buffer, qb.byteStart, qb.shape[0]) : null,
+        k: kb ? bf16SliceToF32(kb.buffer, kb.byteStart, kb.shape[0]) : null,
+        v: vb ? bf16SliceToF32(vb.buffer, vb.byteStart, vb.shape[0]) : null,
       });
 
       const names = [
@@ -150,6 +186,7 @@ export class BrowserDrunkenEngine {
       this.invFreq[i] = 1.0 / Math.pow(theta, (2 * i) / headDim);
     }
 
+    this.modelId = targetId;
     this.loaded = true;
     onStatus?.({ stage: "ready", message: "Ready" });
     return this.metadata();
@@ -216,11 +253,15 @@ export class BrowserDrunkenEngine {
       const residualIn = x;
       const normed = rmsNorm(x, this.normWeights[l].ln1, eps);
 
-      // Q, K, V projections in 1 GPU batch
+      // Q, K, V projections in 1 GPU batch (+ optional Qwen2 biases)
       const [q, k, v] = await this.backend.matvecBatch(
         [`${p}.self_attn.q_proj`, `${p}.self_attn.k_proj`, `${p}.self_attn.v_proj`],
         normed
       );
+      const biases = this.attnBiases[l];
+      if (biases.q) for (let i = 0; i < q.length; i++) q[i] += biases.q[i];
+      if (biases.k) for (let i = 0; i < k.length; i++) k[i] += biases.k[i];
+      if (biases.v) for (let i = 0; i < v.length; i++) v[i] += biases.v[i];
 
       // RoPE (+ optional phase jitter)
       const ropeJit = active ? cfg.rope_jitter_std : 0;
@@ -512,7 +553,14 @@ export class BrowserDrunkenEngine {
     const nLayers = this.config.num_hidden_layers;
     const kvCache = Array.from({ length: nLayers }, () => ({ k: [], v: [] }));
     const rng = makeRng(cfg.seed ?? 42);
-    const eosSet = new Set([0, 2, this.config.eos_token_id]);
+    const eosSet = new Set();
+    const addEos = (v) => {
+      if (Array.isArray(v)) v.forEach(x => eosSet.add(x));
+      else if (typeof v === "number") eosSet.add(v);
+    };
+    addEos(this.config.eos_token_id);
+    if (this.tokenizer.addedTokens.has("<|im_end|>")) eosSet.add(this.tokenizer.addedTokens.get("<|im_end|>"));
+    if (this.tokenizer.addedTokens.has("<|endoftext|>")) eosSet.add(this.tokenizer.addedTokens.get("<|endoftext|>"));
 
     const probe = { skippedCount: 0, keptRatios: [], kvSeqLen: 0, kvEvictedTotal: 0 };
 

@@ -580,8 +580,9 @@
         <h1>DrunkenGPT</h1>
       </div>
       <div class="top-tools">
-        <span class="pill" id="modelMetaPill">SmolLM2-135M · Browser WebGPU</span>
+        <select id="modelSelect"></select>
         <button class="btn" id="loadModelBtn" data-i18n="load_model"></button>
+        <span class="pill" id="modelMetaPill" data-i18n="not_loaded"></span>
         <div class="lang-switch" role="group" aria-label="Language">
           <button class="lang-btn" id="langEnBtn" data-lang="en">EN</button>
           <button class="lang-btn" id="langZhBtn" data-lang="zh">ZH</button>
@@ -721,7 +722,7 @@
   </div>
 
   <script type="module">
-    import { BrowserDrunkenEngine } from "./engine/transformer.js";
+    import { BROWSER_MODELS, BrowserDrunkenEngine } from "./engine/transformer.js";
     const browserEngine = new BrowserDrunkenEngine();
 
     // Safe, zero-dependency streaming Markdown renderer
@@ -1524,7 +1525,8 @@
     document.getElementById("langZhBtn").addEventListener("click", () => loadLocale("zh").then(() => renderLesson(true)));
 
     async function ensureBrowserModelLoaded() {
-      if (browserEngine.loaded) return browserEngine.metadata();
+      const modelId = document.getElementById("modelSelect").value;
+      if (browserEngine.loaded && browserEngine.modelId === modelId) return browserEngine.metadata();
       const banner = document.getElementById("downloadBanner");
       const msgEl = document.getElementById("downloadMsg");
       const pctEl = document.getElementById("downloadPct");
@@ -1533,14 +1535,14 @@
       banner.style.display = "block";
       pill.textContent = L.loading;
       pill.classList.remove("live");
-      const meta = await browserEngine.load((st) => {
+      const meta = await browserEngine.load(modelId, (st) => {
         if (st.stage === "weights" && st.total) {
           const mb = (st.loaded / 1048576).toFixed(1);
           const totMb = (st.total / 1048576).toFixed(1);
           const pct = Math.round((st.loaded / st.total) * 100);
           msgEl.textContent = st.fromCache
-            ? `Loaded SmolLM2-135M from Browser Cache (${totMb} MB)`
-            : `Downloading SmolLM2-135M-Instruct (${mb} / ${totMb} MB · cached after 1st load)`;
+            ? `Loaded ${modelId} from Browser Cache (${totMb} MB)`
+            : `Downloading ${modelId} (${mb} / ${totMb} MB · cached after 1st load)`;
           pctEl.textContent = pct + "%";
           fillEl.style.width = pct + "%";
         } else if (st.message) {
@@ -1740,6 +1742,14 @@
     };
 
     async function init() {
+      const sel = document.getElementById("modelSelect");
+      sel.innerHTML = "";
+      for (const m of BROWSER_MODELS) {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = m.label;
+        sel.appendChild(opt);
+      }
       presetsById = BUILTIN_SUB_PRESETS;
       document.getElementById("maxTokens").value = "80";
       await loadLocale(currentLang);

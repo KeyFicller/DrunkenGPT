@@ -1,12 +1,18 @@
 /**
  * Fast BF16-packed Matrix-Vector Engine (WebGPU WGSL with automatic CPU fallback).
- * Computes y[outDim] = W[outDim, inDim] @ x[inDim] where W is stored as packed BF16 pairs in u32.
+ * Supports 2D workgroup dispatch and automatic row-chunking for large matrices
+ * (e.g., Qwen2.5 151,936-vocab lm_head) so every storage buffer stays under 128 MB.
  */
+
+const WG_X_LIMIT = 32768;
+const MAX_CHUNK_BYTES = 96 * 1024 * 1024; // Safe below default 128 MB WebGPU binding limit
 
 const MATVEC_WGSL = /* wgsl */ `
 struct Params {
   rows: u32,
   cols: u32,
+  x_stride: u32,
+  _pad: u32,
 };
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -21,7 +27,7 @@ fn main(
   @builtin(workgroup_id) wg_id: vec3<u32>,
   @builtin(local_invocation_id) lid: vec3<u32>
 ) {
-  let row = wg_id.x;
+  let row = wg_id.y * params.x_stride + wg_id.x;
   if (row >= params.rows) { return; }
 
   let cols = params.cols;
@@ -42,7 +48,6 @@ fn main(
   partial[lid.x] = acc;
   workgroupBarrier();
 
-  // Tree reduction across 64 threads
   for (var stride = 32u; stride > 0u; stride = stride >> 1u) {
     if (lid.x < stride) {
       partial[lid.x] = partial[lid.x] + partial[lid.x + stride];
@@ -61,11 +66,13 @@ export class MatVecBackend {
     this.mode = "cpu";
     this.device = null;
     this.pipeline = null;
-    this.weights = new Map(); // name -> { rows, cols, gpuBuf, cpuU32, paramBuf, outBuf, readBuf }
-    this.xBuffers = new Map(); // cols -> GPUBuffer
+    this.weights = new Map(); // name -> { rows, cols, chunks: [...] }
+    this.xBuffers = new Map();
+    this.maxBindingBytes = MAX_CHUNK_BYTES;
   }
 
   async init() {
+    if (this.device) return this.mode;
     if (!("gpu" in navigator)) {
       this.mode = "cpu";
       return this.mode;
@@ -76,13 +83,14 @@ export class MatVecBackend {
         this.mode = "cpu";
         return this.mode;
       }
-      const maxBuf = Math.min(adapter.limits.maxStorageBufferBindingSize || 134217728, 512 * 1024 * 1024);
+      const maxBuf = Math.min(adapter.limits.maxStorageBufferBindingSize || 134217728, 256 * 1024 * 1024);
       this.device = await adapter.requestDevice({
         requiredLimits: {
           maxStorageBufferBindingSize: maxBuf,
           maxBufferSize: maxBuf,
         },
       });
+      this.maxBindingBytes = Math.min(MAX_CHUNK_BYTES, Math.floor(maxBuf * 0.85));
       const module = this.device.createShaderModule({ code: MATVEC_WGSL });
       this.pipeline = this.device.createComputePipeline({
         layout: "auto",
@@ -93,6 +101,22 @@ export class MatVecBackend {
       this.mode = "cpu";
     }
     return this.mode;
+  }
+
+  clearWeights() {
+    if (this.mode === "webgpu") {
+      for (const entry of this.weights.values()) {
+        for (const ch of entry.chunks) {
+          ch.gpuBuf?.destroy();
+          ch.paramBuf?.destroy();
+          ch.outBuf?.destroy();
+          ch.readBuf?.destroy();
+        }
+      }
+      for (const buf of this.xBuffers.values()) buf.destroy();
+      this.xBuffers.clear();
+    }
+    this.weights.clear();
   }
 
   _getXBuffer(cols) {
@@ -108,77 +132,111 @@ export class MatVecBackend {
 
   registerWeight(name, rows, cols, packedU32) {
     if (this.mode !== "webgpu") {
-      this.weights.set(name, { rows, cols, cpuU32: packedU32 });
+      this.weights.set(name, { rows, cols, chunks: [{ rows, cpuU32: packedU32 }] });
       return;
     }
+
+    const rowBytes = cols * 2; // 2 bytes per BF16 element
+    const maxRowsPerChunk = Math.max(1, Math.floor(this.maxBindingBytes / rowBytes));
+    const pairsPerRow = cols / 2;
+    const chunks = [];
     const dev = this.device;
-    const gpuBuf = dev.createBuffer({
-      size: packedU32.byteLength,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-    dev.queue.writeBuffer(gpuBuf, 0, packedU32);
-
-    const paramBuf = dev.createBuffer({
-      size: 16,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
-    dev.queue.writeBuffer(paramBuf, 0, new Uint32Array([rows, cols, 0, 0]));
-
-    const outBuf = dev.createBuffer({
-      size: rows * 4,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
-    });
-    const readBuf = dev.createBuffer({
-      size: rows * 4,
-      usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
-    });
     const xBuf = this._getXBuffer(cols);
 
-    const bindGroup = dev.createBindGroup({
-      layout: this.pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: paramBuf } },
-        { binding: 1, resource: { buffer: gpuBuf } },
-        { binding: 2, resource: { buffer: xBuf } },
-        { binding: 3, resource: { buffer: outBuf } },
-      ],
-    });
+    for (let rStart = 0; rStart < rows; rStart += maxRowsPerChunk) {
+      const chunkRows = Math.min(maxRowsPerChunk, rows - rStart);
+      const u32Start = rStart * pairsPerRow;
+      const u32Len = chunkRows * pairsPerRow;
+      const slice = packedU32.subarray(u32Start, u32Start + u32Len);
 
-    this.weights.set(name, { rows, cols, xBuf, outBuf, readBuf, bindGroup });
+      const gpuBuf = dev.createBuffer({
+        size: slice.byteLength,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      });
+      dev.queue.writeBuffer(gpuBuf, 0, slice);
+
+      const paramBuf = dev.createBuffer({
+        size: 16,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+      });
+      dev.queue.writeBuffer(paramBuf, 0, new Uint32Array([chunkRows, cols, WG_X_LIMIT, 0]));
+
+      const outBuf = dev.createBuffer({
+        size: chunkRows * 4,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+      });
+      const readBuf = dev.createBuffer({
+        size: chunkRows * 4,
+        usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+      });
+
+      const bindGroup = dev.createBindGroup({
+        layout: this.pipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: paramBuf } },
+          { binding: 1, resource: { buffer: gpuBuf } },
+          { binding: 2, resource: { buffer: xBuf } },
+          { binding: 3, resource: { buffer: outBuf } },
+        ],
+      });
+
+      chunks.push({ rows: chunkRows, xBuf, gpuBuf, paramBuf, outBuf, readBuf, bindGroup });
+    }
+
+    this.weights.set(name, { rows, cols, chunks });
   }
 
-  /** Run one or more matvecs sharing the same input vector `x` in a single GPU submit! */
   async matvecBatch(names, xFloat32) {
     if (this.mode !== "webgpu") {
       return names.map(name => this._cpuMatvec(name, xFloat32));
     }
 
     const first = this.weights.get(names[0]);
-    this.device.queue.writeBuffer(first.xBuf, 0, xFloat32);
+    this.device.queue.writeBuffer(first.chunks[0].xBuf, 0, xFloat32);
 
     const enc = this.device.createCommandEncoder();
     const pass = enc.beginComputePass();
     pass.setPipeline(this.pipeline);
+
+    const allChunks = [];
     for (const name of names) {
       const w = this.weights.get(name);
-      pass.setBindGroup(0, w.bindGroup);
-      pass.dispatchWorkgroups(w.rows);
+      for (const ch of w.chunks) {
+        pass.setBindGroup(0, ch.bindGroup);
+        const gx = Math.min(ch.rows, WG_X_LIMIT);
+        const gy = Math.ceil(ch.rows / WG_X_LIMIT);
+        pass.dispatchWorkgroups(gx, gy);
+        allChunks.push(ch);
+      }
     }
     pass.end();
 
-    for (const name of names) {
-      const w = this.weights.get(name);
-      enc.copyBufferToBuffer(w.outBuf, 0, w.readBuf, 0, w.rows * 4);
+    for (const ch of allChunks) {
+      enc.copyBufferToBuffer(ch.outBuf, 0, ch.readBuf, 0, ch.rows * 4);
     }
     this.device.queue.submit([enc.finish()]);
 
+    await Promise.all(allChunks.map(ch => ch.readBuf.mapAsync(GPUMapMode.READ)));
+
     const results = [];
-    await Promise.all(names.map(name => this.weights.get(name).readBuf.mapAsync(GPUMapMode.READ)));
     for (const name of names) {
       const w = this.weights.get(name);
-      const copy = new Float32Array(w.readBuf.getMappedRange()).slice();
-      w.readBuf.unmap();
-      results.push(copy);
+      if (w.chunks.length === 1) {
+        const ch = w.chunks[0];
+        const copy = new Float32Array(ch.readBuf.getMappedRange()).slice();
+        ch.readBuf.unmap();
+        results.push(copy);
+      } else {
+        const combined = new Float32Array(w.rows);
+        let offset = 0;
+        for (const ch of w.chunks) {
+          const view = new Float32Array(ch.readBuf.getMappedRange());
+          combined.set(view, offset);
+          offset += ch.rows;
+          ch.readBuf.unmap();
+        }
+        results.push(combined);
+      }
     }
     return results;
   }
@@ -189,7 +247,8 @@ export class MatVecBackend {
   }
 
   _cpuMatvec(name, x) {
-    const { rows, cols, cpuU32 } = this.weights.get(name);
+    const { rows, cols, chunks } = this.weights.get(name);
+    const cpuU32 = chunks[0].cpuU32;
     const out = new Float32Array(rows);
     const pairs = cols >> 1;
     const f32Tmp = new Float32Array(2);
