@@ -175,6 +175,7 @@ export class BrowserDrunkenEngine {
         const meta = tensors.get(full);
         this.backend.registerWeight(`${p}.${n}`, meta.shape[0], meta.shape[1], getPackedBf16U32(meta));
       }
+      this.backend.registerFusedMlp(p);
     }
 
     // Precompute RoPE inverse frequencies
@@ -219,7 +220,7 @@ export class BrowserDrunkenEngine {
     }
   }
 
-  async _forwardOneToken(tokenId, pos, phase, kvCache, cfg, rng, probe) {
+  async _forwardOneToken(tokenId, pos, phase, kvCache, cfg, rng, probe, computeLogits = true) {
     const C = this.config;
     const H = C.hidden_size;
     const nHeads = C.num_attention_heads;
@@ -395,15 +396,9 @@ export class BrowserDrunkenEngine {
       const postAttn = new Float32Array(H);
       for (let i = 0; i < H; i++) postAttn[i] = residualIn[i] + oProj[i];
 
-      // SwiGLU FFN
+      // SwiGLU FFN (use fused single-submit GPU MLP when FFN perturbation is off)
       const normed2 = rmsNorm(postAttn, this.normWeights[l].ln2, eps);
-      const [gate, up] = await this.backend.matvecBatch([`${p}.mlp.gate_proj`, `${p}.mlp.up_proj`], normed2);
-      const inter = new Float32Array(gate.length);
-      for (let i = 0; i < gate.length; i++) {
-        const g = gate[i];
-        inter[i] = (g / (1.0 + Math.exp(-g))) * up[i];
-      }
-      const ffnOut = await this.backend.matvec(`${p}.mlp.down_proj`, inter);
+      const ffnOut = await this.backend.fusedSwiGluMlp(p, normed2);
 
       if (active && cfg.ffn_dropout > 0) {
         const scale = 1.0 / Math.max(1 - cfg.ffn_dropout, 0.1);
@@ -420,6 +415,7 @@ export class BrowserDrunkenEngine {
       for (let i = 0; i < H; i++) x[i] = postAttn[i] + ffnOut[i];
     }
 
+    if (!computeLogits) return null;
     const finalNormed = rmsNorm(x, this.finalNormWeight, eps);
     return await this.backend.matvec("lm_head", finalNormed);
   }
@@ -428,17 +424,14 @@ export class BrowserDrunkenEngine {
     const V = rawLogits.length;
     const logits = new Float32Array(rawLogits);
 
-    // Raw softmax baseline
+    // Fast raw softmax partition (skip negligible logits < maxRaw - 18)
     let maxRaw = -Infinity;
     for (let i = 0; i < V; i++) if (rawLogits[i] > maxRaw) maxRaw = rawLogits[i];
+    const expCut = maxRaw - 18.0;
     let sumRaw = 0;
-    const rawProbs = new Float32Array(V);
     for (let i = 0; i < V; i++) {
-      const e = Math.exp(rawLogits[i] - maxRaw);
-      rawProbs[i] = e;
-      sumRaw += e;
+      if (rawLogits[i] > expCut) sumRaw += Math.exp(rawLogits[i] - maxRaw);
     }
-    for (let i = 0; i < V; i++) rawProbs[i] /= sumRaw;
 
     // Logits noise
     if (cfg.logits_noise_std > 0) {
@@ -529,11 +522,12 @@ export class BrowserDrunkenEngine {
     const topCandidates = [];
     for (let i = 0; i < Math.min(5, cut); i++) {
       const tid = pairs[i][0];
+      const rawP = rawLogits[tid] > expCut ? Math.exp(rawLogits[tid] - maxRaw) / sumRaw : 0;
       topCandidates.push({
         token_id: tid,
         text: this.tokenizer.decode([tid], false),
         prob: Number(probs[i].toFixed(4)),
-        raw_prob: Number(rawProbs[tid].toFixed(4)),
+        raw_prob: Number(rawP.toFixed(4)),
       });
     }
 
@@ -564,12 +558,13 @@ export class BrowserDrunkenEngine {
 
     const probe = { skippedCount: 0, keptRatios: [], kvSeqLen: 0, kvEvictedTotal: 0 };
 
-    // PHASE 1: PREFILL
+    // PHASE 1: PREFILL (only compute lm_head logits on the final prompt token!)
     const t0 = performance.now();
     let logits = null;
     for (let i = 0; i < promptIds.length; i++) {
       if (signal?.aborted) return;
-      logits = await this._forwardOneToken(promptIds[i], i, "prefill", kvCache, cfg, rng, probe);
+      const isLast = i === promptIds.length - 1;
+      logits = await this._forwardOneToken(promptIds[i], i, "prefill", kvCache, cfg, rng, probe, isLast);
     }
     const prefillMs = Number((performance.now() - t0).toFixed(1));
 
