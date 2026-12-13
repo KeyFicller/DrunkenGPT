@@ -4,9 +4,9 @@
  * Residual Skip, FFN, KV Cache, and Sampling run transparently in Float32Array.
  */
 
-import { bf16SliceToF32, fetchJsonWithCache, fetchWithCache, getPackedBf16U32, parseSafetensors } from "./safetensors.js";
-import { BPETokenizer } from "./tokenizer.js";
-import { MatVecBackend } from "./webgpu_matvec.js";
+import { bf16SliceToF32, fetchJsonWithCache, fetchWithCache, getPackedBf16U32, parseSafetensors } from "./safetensors.js?v=5";
+import { BPETokenizer } from "./tokenizer.js?v=5";
+import { MatVecBackend } from "./webgpu_matvec.js?v=5";
 
 export const BROWSER_MODELS = [
   {
