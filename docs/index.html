@@ -722,8 +722,9 @@
   </div>
 
   <script type="module">
-    import { BROWSER_MODELS, BrowserDrunkenEngine } from "./engine/transformer.js?v=3";
+    import { BROWSER_MODELS, BrowserDrunkenEngine } from "./engine/transformer.js?v=4";
     const browserEngine = new BrowserDrunkenEngine();
+    const soberCache = new Map();
 
     // Safe, zero-dependency streaming Markdown renderer
     function escapeHtml(str) {
@@ -1637,9 +1638,27 @@
       try {
         await ensureBrowserModelLoaded();
 
+        const modelId = document.getElementById("modelSelect").value;
+        const soberKey = `${modelId}|${prompt}|${drunkConfig.seed}|${maxNewTokens}`;
         const runs = [];
         if (runSober) {
-          runs.push(["sober", { ...DEFAULT_CONFIG, seed: drunkConfig.seed }]);
+          if (soberCache.has(soberKey)) {
+            const cached = soberCache.get(soberKey);
+            soberEntropies = cached.entropies.slice();
+            document.getElementById("soberOutput").innerHTML = renderMarkdown(cached.text);
+            document.getElementById("soberStatus").textContent = `${L.status_done} (${cached.tokens} tok · cached)`;
+            const avgE = soberEntropies.length
+              ? (soberEntropies.reduce((a, b) => a + b, 0) / soberEntropies.length).toFixed(2)
+              : "-";
+            document.getElementById("soberMetrics").innerHTML = `
+              <span class="metric-chip">${L.metric_prefill}: <b>${cached.prefillMs}</b></span>
+              <span class="metric-chip">${L.metric_tokens}: <b>${cached.tokens}</b></span>
+              <span class="metric-chip">${L.metric_entropy}: <b>${avgE}</b></span>
+            `;
+            renderEntropyChart();
+          } else {
+            runs.push(["sober", { ...DEFAULT_CONFIG, seed: drunkConfig.seed }]);
+          }
         }
         runs.push(["drunk", drunkConfig]);
 
@@ -1691,6 +1710,14 @@
               await new Promise(r => setTimeout(r, 0));
             } else if (ev.type === "done") {
               document.getElementById(lane + "Status").textContent = `${L.status_done} (${ev.total_tokens} tok)`;
+              if (lane === "sober") {
+                soberCache.set(soberKey, {
+                  text: stats.sober.text,
+                  tokens: stats.sober.tokens,
+                  prefillMs: stats.sober.prefillMs,
+                  entropies: soberEntropies.slice(),
+                });
+              }
             }
           }
 
