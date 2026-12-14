@@ -56,6 +56,19 @@ function vecStd(arr) {
   return Math.max(Math.sqrt(sq / arr.length), 1e-4);
 }
 
+// Restrict FFN perturbations to middle layers in both prefill and decode.
+// Dropping even one large early activation can overwhelm a small model.
+function perturbFFN(out, cfg, rng) {
+  if (cfg.ffn_dropout > 0) {
+    const scale = 1 / Math.max(1 - cfg.ffn_dropout, 0.1);
+    for (let i = 0; i < out.length; i++) out[i] = rng() >= cfg.ffn_dropout ? out[i] * scale : 0;
+  }
+  if (cfg.ffn_noise_std > 0) {
+    const sigma = vecStd(out) * cfg.ffn_noise_std;
+    for (let i = 0; i < out.length; i++) out[i] += randn(rng) * sigma;
+  }
+}
+
 function rmsNorm(x, weight, eps) {
   const n = x.length;
   let ss = 0;
@@ -253,22 +266,6 @@ export class BrowserDrunkenEngine {
         layerCache.v.push(v);
       }
 
-      // Apply KV eviction once after prefill if kv_max_len < T
-      if (active && cfg.kv_max_len > 0 && layerCache.k.length > cfg.kv_max_len) {
-        const overflow = layerCache.k.length - cfg.kv_max_len;
-        if (cfg.kv_protect_sink && cfg.kv_sink_tokens > 0 && cfg.kv_sink_tokens < cfg.kv_max_len) {
-          const sink = cfg.kv_sink_tokens;
-          const recent = cfg.kv_max_len - sink;
-          layerCache.k = [...layerCache.k.slice(0, sink), ...layerCache.k.slice(-recent)];
-          layerCache.v = [...layerCache.v.slice(0, sink), ...layerCache.v.slice(-recent)];
-        } else {
-          layerCache.k = layerCache.k.slice(-cfg.kv_max_len);
-          layerCache.v = layerCache.v.slice(-cfg.kv_max_len);
-        }
-        if (l === 0) probe.kvEvictedTotal += overflow;
-      }
-      if (l === 0) probe.kvSeqLen = layerCache.k.length;
-
       // Causal Self-Attention across T prompt positions
       const attnLayerActive = active && inRange(l, cfg.attn_layer_start, cfg.attn_layer_end);
       const invScale = (1.0 / Math.sqrt(headDim)) / (attnLayerActive ? Math.max(cfg.attn_temperature, 0.2) : 1.0);
@@ -324,6 +321,22 @@ export class BrowserDrunkenEngine {
         attnOutList[t] = attnOut;
       }
 
+      // Evict only after every prompt query has attended to its causal prefix.
+      if (active && cfg.kv_max_len > 0 && layerCache.k.length > cfg.kv_max_len) {
+        const overflow = layerCache.k.length - cfg.kv_max_len;
+        if (cfg.kv_protect_sink && cfg.kv_sink_tokens > 0 && cfg.kv_sink_tokens < cfg.kv_max_len) {
+          const sink = cfg.kv_sink_tokens;
+          const recent = cfg.kv_max_len - sink;
+          layerCache.k = [...layerCache.k.slice(0, sink), ...layerCache.k.slice(-recent)];
+          layerCache.v = [...layerCache.v.slice(0, sink), ...layerCache.v.slice(-recent)];
+        } else {
+          layerCache.k = layerCache.k.slice(-cfg.kv_max_len);
+          layerCache.v = layerCache.v.slice(-cfg.kv_max_len);
+        }
+        if (l === 0) probe.kvEvictedTotal += overflow;
+      }
+      if (l === 0) probe.kvSeqLen = layerCache.k.length;
+
       if (active && cfg.layer_skip_prob > 0 && inRange(l, cfg.skip_layer_start, cfg.skip_layer_end)) {
         if (rng() < cfg.layer_skip_prob) {
           probe.skippedCount++;
@@ -350,14 +363,7 @@ export class BrowserDrunkenEngine {
       xs = new Array(T);
       for (let t = 0; t < T; t++) {
         const ffnOut = ffnList[t];
-        if (active && cfg.ffn_dropout > 0) {
-          const scale = 1.0 / Math.max(1 - cfg.ffn_dropout, 0.1);
-          for (let i = 0; i < H; i++) ffnOut[i] = rng() >= cfg.ffn_dropout ? ffnOut[i] * scale : 0;
-        }
-        if (active && cfg.ffn_noise_std > 0) {
-          const s = vecStd(ffnOut) * cfg.ffn_noise_std;
-          for (let i = 0; i < H; i++) ffnOut[i] += randn(rng) * s;
-        }
+        if (active && inRange(l, 0.25, 0.85)) perturbFFN(ffnOut, cfg, rng);
         const out = new Float32Array(H);
         const pa = postAttnList[t];
         for (let i = 0; i < H; i++) out[i] = pa[i] + ffnOut[i];
@@ -546,16 +552,7 @@ export class BrowserDrunkenEngine {
       const normed2 = rmsNorm(postAttn, this.normWeights[l].ln2, eps);
       const ffnOut = await this.backend.fusedSwiGluMlp(l, normed2);
 
-      if (active && cfg.ffn_dropout > 0) {
-        const scale = 1.0 / Math.max(1 - cfg.ffn_dropout, 0.1);
-        for (let i = 0; i < H; i++) {
-          ffnOut[i] = rng() >= cfg.ffn_dropout ? ffnOut[i] * scale : 0;
-        }
-      }
-      if (active && cfg.ffn_noise_std > 0) {
-        const s = vecStd(ffnOut) * cfg.ffn_noise_std;
-        for (let i = 0; i < H; i++) ffnOut[i] += randn(rng) * s;
-      }
+      if (active && inRange(l, 0.25, 0.85)) perturbFFN(ffnOut, cfg, rng);
 
       x = new Float32Array(H);
       for (let i = 0; i < H; i++) x[i] = postAttn[i] + ffnOut[i];
@@ -566,7 +563,7 @@ export class BrowserDrunkenEngine {
     return await this.backend.lmHead(finalNormed);
   }
 
-  _sample(rawLogits, generatedIds, cfg, rng) {
+  _sample(rawLogits, generatedIds, cfg, rng, sampleRng) {
     const V = rawLogits.length;
     const logits = new Float32Array(rawLogits);
 
@@ -654,7 +651,7 @@ export class BrowserDrunkenEngine {
     }
 
     // Multinomial draw
-    const r = rng();
+    const r = sampleRng();
     let acc = 0;
     let chosenIdx = pairs[0][0];
     for (let i = 0; i < cut; i++) {
@@ -692,7 +689,10 @@ export class BrowserDrunkenEngine {
     const promptIds = this.tokenizer.encode(formatted);
     const nLayers = this.config.num_hidden_layers;
     const kvCache = Array.from({ length: nLayers }, () => ({ k: [], v: [] }));
-    const rng = makeRng(cfg.seed ?? 42);
+    // Use the same sampling quantile at each step regardless of how many
+    // random draws the injected noise, masks or layer skips consume.
+    const sampleRng = makeRng(cfg.seed ?? 42);
+    const rng = makeRng((cfg.seed ?? 42) ^ 0x9e3779b9);
     const eosSet = new Set();
     const addEos = (v) => {
       if (Array.isArray(v)) v.forEach(x => eosSet.add(x));
@@ -715,7 +715,7 @@ export class BrowserDrunkenEngine {
     let step = 0;
 
     // Emit first token from Prefill
-    let { tokenId, sampling } = this._sample(logits, generatedIds, cfg, rng);
+    let { tokenId, sampling } = this._sample(logits, generatedIds, cfg, rng, sampleRng);
     if (eosSet.has(tokenId)) {
       yield { type: "done", text: "", total_tokens: 0, prefill_ms: prefillMs };
       return;
@@ -760,7 +760,7 @@ export class BrowserDrunkenEngine {
       );
       const stepMs = Number((performance.now() - ts).toFixed(1));
 
-      ({ tokenId, sampling } = this._sample(logits, generatedIds, cfg, rng));
+      ({ tokenId, sampling } = this._sample(logits, generatedIds, cfg, rng, sampleRng));
       if (eosSet.has(tokenId)) break;
 
       generatedIds.push(tokenId);

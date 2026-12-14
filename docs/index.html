@@ -658,8 +658,8 @@
         <summary data-i18n="preview"></summary>
         <p class="note" data-i18n="demo_note"></p>
         <div class="trial"><strong>0 🥃 · 5/5</strong>苹果-17，香蕉-42，葡萄-83，西瓜-26，橘子-59</div>
-        <div class="trial"><strong>2 🥃 · 5/5</strong>苹果-17，香蕉-42，葡萄-83，西瓜-26，橘子-59。</div>
-        <div class="trial"><strong>5 🥃 · 0/5</strong>苹果-1，香蕉-2，葡萄-3，橘子-7，西瓜-14，橙子-28，香蕉-16，苹果-15，梨-10，桃-9，荔枝-8…</div>
+        <div class="trial"><strong>2 🥃 · 4/5</strong>苹果-17，香蕉-43，葡萄-83，西瓜-26，橘子-59。</div>
+        <div class="trial"><strong>5 🥃 · 0/5</strong>苹果-1, 香蕉-2, 梨-4, 西瓜-23, 橘子-8…</div>
       </details>
     </section>
     <label id="modulePicker"><span data-i18n="module"></span><select id="moduleSelect"></select></label>
@@ -774,7 +774,7 @@
         <div class="card drink-card">
           <div class="card-head" style="margin-bottom:0;">
             <span class="card-title" data-i18n="drink_bar_title"></span>
-            <span class="drink-bac" id="drinkBacPill">BAC 0.08% · 0.75x</span>
+            <span class="drink-bac" id="drinkBacPill">2 / 5</span>
           </div>
           <div class="drink-status" id="drinkStatusLabel">Tipsy</div>
           <div class="drink-glasses" id="drinkGlasses"></div>
@@ -797,7 +797,8 @@
   </div>
 
   <script type="module">
-    import { BROWSER_MODELS, BrowserDrunkenEngine } from "./engine/transformer.js?v=7";
+    import { DEFAULT_CONFIG, MAX_DRINKS, drinkConfig } from "./engine/drinks.js?v=15";
+    import { BROWSER_MODELS, BrowserDrunkenEngine } from "./engine/transformer.js?v=15";
     const browserEngine = new BrowserDrunkenEngine();
     const soberCache = new Map();
 
@@ -877,62 +878,23 @@
       return html;
     }
 
-    const DEFAULT_CONFIG = {
-      phase_mode: "both",
-      embedding_noise_std: 0.0,
-      rope_jitter_std: 0.0,
-      attn_keep_ratio: 1.0,
-      attn_protect_sink: true,
-      attn_sink_tokens: 2,
-      attn_protect_recent: 4,
-      attn_per_head_mask: true,
-      attn_temperature: 1.0,
-      attn_head_dropout: 0.0,
-      attn_layer_start: 0.0,
-      attn_layer_end: 1.0,
-      layer_skip_prob: 0.0,
-      skip_layer_start: 0.25,
-      skip_layer_end: 0.85,
-      ffn_dropout: 0.0,
-      ffn_noise_std: 0.0,
-      kv_max_len: 0,
-      kv_protect_sink: true,
-      kv_sink_tokens: 4,
-      kv_noise_std: 0.0,
-      temperature: 0.7,
-      top_k: 50,
-      top_p: 0.9,
-      repetition_penalty: 1.05,
-      logits_noise_std: 0.0,
-    };
-
     // Single-point architecture & runtime node definitions
     const ARCH_NODES = ["embedding", "rope", "attention", "layer_skip", "ffn"];
     const RUNTIME_NODES = ["kv_cache", "phase", "sampling", "cocktail"];
 
     const NODE_SPECS = {
       embedding: {
-        base: { embedding_noise_std: 0.12 },
         controls: [
-          { type: "range", key: "embedding_noise_std", label: "lbl_embedding_noise_std", min: 0.0, max: 0.4, step: 0.01, fmt: v => Number(v).toFixed(2) },
+          { type: "range", key: "embedding_noise_std", label: "lbl_embedding_noise_std", min: 0.0, max: 1.0, step: 0.01, fmt: v => Number(v).toFixed(2) },
         ],
       },
       rope: {
-        base: { rope_jitter_std: 0.06 },
         controls: [
           { type: "range", key: "rope_jitter_std", label: "lbl_rope_jitter_std", min: 0.0, max: 0.4, step: 0.01, fmt: v => Number(v).toFixed(2) },
         ],
       },
       attention: {
         subPresets: ["attn_sparse_mid", "attn_no_sink", "attn_blur"],
-        base: {
-          attn_keep_ratio: 0.55,
-          attn_protect_sink: true,
-          attn_protect_recent: 6,
-          attn_per_head_mask: true,
-          attn_layer_start: 0.4,
-          attn_layer_end: 1.0,
-        },
         controls: [
           { type: "range", key: "attn_keep_ratio", label: "lbl_attn_keep_ratio", hint: "hint_attn_keep_ratio", min: 0.1, max: 1.0, step: 0.05, fmt: v => Number(v).toFixed(2) },
           { type: "toggle", key: "attn_protect_sink", label: "lbl_attn_protect_sink" },
@@ -942,20 +904,17 @@
         ],
       },
       layer_skip: {
-        base: { layer_skip_prob: 0.14, skip_layer_start: 0.25, skip_layer_end: 0.85 },
         controls: [
           { type: "range", key: "layer_skip_prob", label: "lbl_layer_skip_prob", min: 0.0, max: 0.6, step: 0.02, fmt: v => Number(v).toFixed(2) },
         ],
       },
       ffn: {
-        base: { ffn_dropout: 0.2, ffn_noise_std: 0.08 },
         controls: [
           { type: "range", key: "ffn_dropout", label: "lbl_ffn_dropout", min: 0.0, max: 0.6, step: 0.05, fmt: v => Number(v).toFixed(2) },
           { type: "range", key: "ffn_noise_std", label: "lbl_ffn_noise_std", min: 0.0, max: 0.4, step: 0.02, fmt: v => Number(v).toFixed(2) },
         ],
       },
       kv_cache: {
-        base: { kv_max_len: 24, kv_protect_sink: false, kv_sink_tokens: 0, kv_noise_std: 0.0 },
         controls: [
           { type: "range", key: "kv_max_len", label: "lbl_kv_max_len", hint: "hint_kv_max_len", min: 0, max: 128, step: 4, int: true, fmt: v => String(v) },
           { type: "toggle", key: "kv_protect_sink", label: "lbl_kv_protect_sink" },
@@ -963,7 +922,6 @@
         ],
       },
       phase: {
-        base: { phase_mode: "decode_only", attn_keep_ratio: 0.65, kv_noise_std: 0.08, temperature: 0.95 },
         controls: [
           { type: "select", key: "phase_mode", label: "lbl_phase_mode", options: [["both", "phase_both"], ["prefill_only", "phase_prefill"], ["decode_only", "phase_decode"]] },
           { type: "range", key: "attn_keep_ratio", label: "lbl_attn_keep_ratio", min: 0.2, max: 1.0, step: 0.05, fmt: v => Number(v).toFixed(2) },
@@ -971,7 +929,6 @@
         ],
       },
       sampling: {
-        base: { temperature: 1.1, top_p: 0.95, repetition_penalty: 0.88, logits_noise_std: 0.3 },
         controls: [
           { type: "range", key: "temperature", label: "lbl_temperature", min: 0.1, max: 2.2, step: 0.05, fmt: v => Number(v).toFixed(2) },
           { type: "range", key: "repetition_penalty", label: "lbl_repetition_penalty", min: 0.7, max: 1.5, step: 0.02, fmt: v => Number(v).toFixed(2) },
@@ -979,20 +936,6 @@
         ],
       },
       cocktail: {
-        base: {
-          embedding_noise_std: 0.05,
-          attn_keep_ratio: 0.72,
-          attn_protect_sink: true,
-          attn_protect_recent: 6,
-          attn_temperature: 1.15,
-          attn_layer_start: 0.4,
-          attn_layer_end: 1.0,
-          layer_skip_prob: 0.08,
-          kv_noise_std: 0.05,
-          temperature: 0.95,
-          top_p: 0.93,
-          repetition_penalty: 0.98,
-        },
         controls: [
           { type: "range", key: "attn_keep_ratio", label: "lbl_attn_keep_ratio", min: 0.2, max: 1.0, step: 0.05, fmt: v => Number(v).toFixed(2) },
           { type: "range", key: "layer_skip_prob", label: "lbl_layer_skip_prob", min: 0.0, max: 0.5, step: 0.02, fmt: v => Number(v).toFixed(2) },
@@ -1001,14 +944,11 @@
       },
     };
 
-    const MAX_DRINKS = 5;
     let currentLang = localStorage.getItem("drunken_lang") || (navigator.language.startsWith("zh") ? "zh" : "en");
     let localeCache = {};
     let L = {};
-    let presetsById = {};
     let activeNodeId = "attention";
     let activeSubPresetId = "attn_sparse_mid";
-    let baseNodeConfig = { ...DEFAULT_CONFIG };
     let currentConfig = { ...DEFAULT_CONFIG };
     let drinkCount = 2;
     const byId = id => document.getElementById(id);
@@ -1026,27 +966,8 @@
 
     function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
-    function scaleConfig(base, factor) {
-      if (factor <= 0) return { ...DEFAULT_CONFIG };
-      const b = { ...DEFAULT_CONFIG, ...base };
-      const out = { ...b };
-      out.embedding_noise_std = Number(clamp(b.embedding_noise_std * factor, 0, 0.4).toFixed(3));
-      out.rope_jitter_std = Number(clamp(b.rope_jitter_std * factor, 0, 0.4).toFixed(3));
-      out.attn_keep_ratio = Number(clamp(1.0 - (1.0 - b.attn_keep_ratio) * factor, 0.2, 1.0).toFixed(2));
-      out.attn_temperature = Number(clamp(1.0 + (b.attn_temperature - 1.0) * factor, 0.5, 3.5).toFixed(2));
-      out.layer_skip_prob = Number(clamp(b.layer_skip_prob * factor, 0, 0.6).toFixed(2));
-      out.ffn_dropout = Number(clamp(b.ffn_dropout * factor, 0, 0.6).toFixed(2));
-      out.ffn_noise_std = Number(clamp(b.ffn_noise_std * factor, 0, 0.4).toFixed(3));
-      out.kv_noise_std = Number(clamp(b.kv_noise_std * factor, 0, 0.3).toFixed(3));
-      if (b.kv_max_len > 0) {
-        out.kv_max_len = Math.round(clamp(b.kv_max_len / Math.max(factor, 0.35), 8, 128) / 4) * 4;
-      }
-      out.temperature = Number(clamp(0.7 + (b.temperature - 0.7) * factor, 0.1, 2.2).toFixed(2));
-      out.repetition_penalty = Number(clamp(1.05 + (b.repetition_penalty - 1.05) * factor, 0.7, 1.5).toFixed(2));
-      out.logits_noise_std = Number(clamp(b.logits_noise_std * factor, 0, 2.5).toFixed(2));
-      out.attn_sink_tokens = out.attn_protect_sink ? 2 : 0;
-      out.kv_sink_tokens = out.kv_protect_sink ? 4 : 0;
-      return out;
+    function configAt(level) {
+      return drinkConfig(activeSubPresetId ?? activeNodeId, level);
     }
 
     function renderDiagram() {
@@ -1149,7 +1070,7 @@
       } else if (activeNodeId === "embedding") {
         // 2D semantic vector points -> jittered points with noise halos
         const pts = [[38, 36], [72, 52], [44, 82], [90, 76], [82, 30]];
-        const rad = clamp(cfg.embedding_noise_std * 75, 2, 22);
+        const rad = clamp(cfg.embedding_noise_std * 28, 0, 24);
         let left = "", right = "";
         pts.forEach(([px, py], i) => {
           left += `<circle cx="${px}" cy="${py}" r="4.5" fill="#2563eb" />`;
@@ -1410,16 +1331,8 @@
           chip.textContent = pLoc.name;
           chip.addEventListener("click", () => {
             activeSubPresetId = pid;
-            const pObj = presetsById[pid];
-            if (pObj) {
-              baseNodeConfig = { ...DEFAULT_CONFIG, ...pObj.config };
-              customized = false;
-              renderDiagram();
-              currentConfig = scaleConfig(baseNodeConfig, L.drink_levels[drinkCount].scale);
-              renderDrinkBar();
-              renderFocusedControls();
-              renderLesson(true);
-            }
+            setDrinkCount(drinkCount);
+            renderLesson(true);
           });
           subWrap.appendChild(chip);
         });
@@ -1460,7 +1373,7 @@
           div.querySelector("input").addEventListener("change", e => {
             currentConfig[c.key] = e.target.checked;
             if (c.key === "attn_protect_sink") currentConfig.attn_sink_tokens = e.target.checked ? 2 : 0;
-            if (c.key === "kv_protect_sink") currentConfig.kv_sink_tokens = e.target.checked ? 4 : 0;
+            if (c.key === "kv_protect_sink") currentConfig.kv_sink_tokens = e.target.checked ? (configAt(drinkCount).kv_sink_tokens || 4) : 0;
             renderMechanismDiagram();
           });
         } else if (c.type === "select") {
@@ -1509,20 +1422,15 @@
       activeNodeId = nodeId;
       const spec = NODE_SPECS[nodeId];
       activeSubPresetId = spec.subPresets ? spec.subPresets[0] : null;
-      baseNodeConfig = { ...DEFAULT_CONFIG, ...spec.base };
-      customized = false;
-      currentConfig = scaleConfig(baseNodeConfig, L.drink_levels[drinkCount].scale);
-      renderDiagram();
-      renderDrinkBar();
-      renderFocusedControls();
+      setDrinkCount(drinkCount);
       renderLesson(updatePrompt);
     }
 
     function renderDrinkBar() {
       if (!L.drink_levels) return;
       const lvl = L.drink_levels[drinkCount] || L.drink_levels[0];
-      document.getElementById("drinkStatusLabel").textContent = customized ? L.edited : `${lvl.label} · ${drinkCount} ${L.drink_unit}`;
-      document.getElementById("drinkBacPill").textContent = `BAC ${lvl.bac} · ${lvl.scale.toFixed(2)}x`;
+      document.getElementById("drinkStatusLabel").textContent = customized ? L.nodes[activeNodeId].title : `${lvl.label} · ${drinkCount} ${L.drink_unit}`;
+      document.getElementById("drinkBacPill").textContent = customized ? L.edited : `${drinkCount} / ${MAX_DRINKS}`;
 
       const glasses = document.getElementById("drinkGlasses");
       glasses.innerHTML = "";
@@ -1543,8 +1451,7 @@
       drinkCount = clamp(newCount, 0, MAX_DRINKS);
       customized = false;
       renderDiagram();
-      const scale = L.drink_levels[drinkCount].scale;
-      currentConfig = scaleConfig(baseNodeConfig, scale);
+      currentConfig = configAt(drinkCount);
       renderDrinkBar();
       renderFocusedControls();
       markChanges();
@@ -1552,7 +1459,7 @@
 
     async function loadLocale(lang) {
       if (!localeCache[lang]) {
-        localeCache[lang] = await fetch(`./locales/${lang}.json?v=9`).then(r => r.json());
+        localeCache[lang] = await fetch(`./locales/${lang}.json?v=15`).then(r => r.json());
       }
       currentLang = lang;
       localStorage.setItem("drunken_lang", lang);
@@ -1746,7 +1653,7 @@
     };
     byId("focusedControls").addEventListener("input", () => {
       customized = true;
-      byId("drinkStatusLabel").textContent = L.edited;
+      renderDrinkBar();
       renderDiagram();
     });
     document.addEventListener("input", markChanges);
@@ -1886,7 +1793,7 @@
         }
         if (sweep) {
           for (let level = 1; level <= MAX_DRINKS; level++) {
-            runs.push(["drunk", { ...scaleConfig(baseNodeConfig, L.drink_levels[level].scale), seed }, level]);
+            runs.push(["drunk", { ...configAt(level), seed }, level]);
           }
         } else {
           runs.push(["drunk", { ...currentConfig, seed }, drinkCount]);
@@ -1992,18 +1899,6 @@
       if (currentAbortController) currentAbortController.abort();
     });
 
-    const BUILTIN_SUB_PRESETS = {
-      attn_sparse_mid: {
-        config: { attn_keep_ratio: 0.55, attn_protect_sink: true, attn_protect_recent: 6, attn_per_head_mask: true, attn_layer_start: 0.4, attn_layer_end: 1.0 }
-      },
-      attn_no_sink: {
-        config: { attn_keep_ratio: 0.35, attn_protect_sink: false, attn_sink_tokens: 0, attn_protect_recent: 2, attn_per_head_mask: false, attn_layer_start: 0.0, attn_layer_end: 1.0 }
-      },
-      attn_blur: {
-        config: { attn_temperature: 1.45, attn_layer_start: 0.3, attn_layer_end: 1.0 }
-      },
-    };
-
     async function init() {
       const sel = document.getElementById("modelSelect");
       sel.innerHTML = "";
@@ -2013,7 +1908,6 @@
         opt.textContent = m.label;
         sel.appendChild(opt);
       }
-      presetsById = BUILTIN_SUB_PRESETS;
       document.getElementById("maxTokens").value = "80";
       await loadLocale(currentLang);
       selectNode("attention", true);

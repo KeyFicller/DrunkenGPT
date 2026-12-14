@@ -24,12 +24,12 @@
   "another_drink_btn": "🥃 + 再来一杯",
   "drink_unit": "杯",
   "drink_levels": [
-    { "label": "🧊 完全清醒", "bac": "0.00%", "scale": 0.0 },
-    { "label": "🍺 刚刚微醺", "bac": "0.04%", "scale": 0.4 },
-    { "label": "🍷 微醺刚好", "bac": "0.08%", "scale": 0.75 },
-    { "label": "🥃 有点上头", "bac": "0.14%", "scale": 1.0 },
-    { "label": "🥴 醉意明显", "bac": "0.22%", "scale": 1.35 },
-    { "label": "😵 彻底断片", "bac": "0.32%", "scale": 1.75 }
+    { "label": "🧊 完全清醒" },
+    { "label": "🍺 刚刚微醺" },
+    { "label": "🍷 微醺刚好" },
+    { "label": "🥃 有点上头" },
+    { "label": "🥴 醉意明显" },
+    { "label": "😵 彻底断片" }
   ],
   "diagram_title": "👆 点击任意模块，只给这一个环节“灌酒”",
   "diagram_arch_lane": "模型架构层",
@@ -121,13 +121,13 @@
     "ffn": {
       "title": "🧠 FFN / MLP",
       "sub": "知识记忆",
-      "lesson": "🕳️ 神经元失活会“提笔忘字”，语法仍通顺但事实走偏。",
+      "lesson": "🕳️ 在中间层逐渐增加 FFN 失活和噪声，观察事实细节如何变化。",
       "prompt": "请简要介绍一下埃菲尔铁塔的历史，以及它是哪一年建成的。"
     },
     "kv_cache": {
       "title": "💾 KV Cache",
       "sub": "健忘 / 断片",
-      "lesson": "💾 关掉 ⚓ Sink 看 FIFO 崩溃，勾上即见 StreamingLLM 修复！",
+      "lesson": "💾 杯数越多，缓存越短，受保护的开头词也越少。试试切换 Sink 保护。",
       "prompt": "请讲一个关于宇航员在火星种土豆的小故事，至少写 150 字。"
     },
     "phase": {
@@ -159,7 +159,7 @@
     "attn_no_sink": {
       "name": "💥 拔掉 Sink",
       "badge": "Attention Sink",
-      "lesson": "💥 遮掉开头 Sink token 破坏 Softmax 稳定，输出瞬间崩坏。",
+      "lesson": "💥 关闭 Sink 保护后，开头的词也可能被遮住。留意输出何时开始重复。",
       "recommended_prompt": "请介绍一下什么是 Transformer 里的自注意力机制。"
     },
     "attn_blur": {

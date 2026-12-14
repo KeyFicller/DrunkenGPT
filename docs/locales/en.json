@@ -24,12 +24,12 @@
   "another_drink_btn": "🥃 + Another Drink",
   "drink_unit": "drinks",
   "drink_levels": [
-    { "label": "🧊 Sober", "bac": "0.00%", "scale": 0.0 },
-    { "label": "🍺 Light Buzz", "bac": "0.04%", "scale": 0.4 },
-    { "label": "🍷 Tipsy", "bac": "0.08%", "scale": 0.75 },
-    { "label": "🥃 Buzzed", "bac": "0.14%", "scale": 1.0 },
-    { "label": "🥴 Drunk", "bac": "0.22%", "scale": 1.35 },
-    { "label": "😵 Wasted", "bac": "0.32%", "scale": 1.75 }
+    { "label": "🧊 Sober" },
+    { "label": "🍺 Light Buzz" },
+    { "label": "🍷 Tipsy" },
+    { "label": "🥃 Buzzed" },
+    { "label": "🥴 Drunk" },
+    { "label": "😵 Wasted" }
   ],
   "diagram_title": "👆 Click any block to get that single module drunk",
   "diagram_arch_lane": "Transformer",
@@ -121,13 +121,13 @@
     "ffn": {
       "title": "🧠 FFN / MLP",
       "sub": "Fact Memory",
-      "lesson": "🕳️ Dropping MLP neurons blurs factual recall while keeping grammar fluent.",
+      "lesson": "🕳️ Middle-layer FFN dropout and noise can distort factual recall.",
       "prompt": "Briefly introduce the history of the Eiffel Tower and when it was built."
     },
     "kv_cache": {
       "title": "💾 KV Cache",
       "sub": "Evict & Blur",
-      "lesson": "💾 FIFO eviction breaks coherence; toggle ⚓ Sink to see StreamingLLM fix it!",
+      "lesson": "💾 Higher levels shorten the cache and protect fewer opening tokens. Try toggling sink protection.",
       "prompt": "Write a short 120-word story about an astronaut growing potatoes on Mars."
     },
     "phase": {
@@ -159,7 +159,7 @@
     "attn_no_sink": {
       "name": "💥 Unplug Sink",
       "badge": "Attention Sink",
-      "lesson": "💥 Masking initial Sink tokens destroys softmax stability → instant collapse.",
+      "lesson": "💥 Without sink protection, masking more of the opening tokens can cause repetition.",
       "recommended_prompt": "Briefly explain how self-attention works in a Transformer model."
     },
     "attn_blur": {
