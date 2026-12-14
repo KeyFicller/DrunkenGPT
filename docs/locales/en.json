@@ -70,6 +70,7 @@
   "btn_stop": "⏹ Stop",
   "btn_reset": "↺ Reset",
   "lbl_max_tokens": "Tokens",
+  "random_seed": "Randomize each run",
   "lbl_seed": "Seed",
   "lane_sober": "🧊 Sober Baseline",
   "lane_drunk": "🥃 Drunk Injection",

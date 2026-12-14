@@ -582,6 +582,11 @@
     .trial strong { color:var(--drunk); }
     .trial:first-of-type strong { color:var(--sober); }
     #stale { color:var(--drunk); font-size:13px; }
+    .seed-tools { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); flex-wrap:wrap; }
+    .seed-tools label { display:flex; align-items:center; gap:4px; cursor:pointer; }
+    #seedInput { width:116px; font-variant-numeric:tabular-nums; }
+    #seedInput:read-only { background:var(--surface-2); }
+    #randomSeed { margin:0; accent-color:var(--drunk); }
     #modulePicker { display:none; }
     #stopBtn:disabled { display:none; }
     .arch-node.active.clear .node-badge { background:var(--surface-2); color:var(--muted); }
@@ -690,8 +695,11 @@
             <div class="btn-group">
               <span style="font-size:12px;color:var(--muted);" data-i18n="lbl_max_tokens"></span>
               <input type="number" id="maxTokens" value="140" min="16" max="512" style="width:72px;" />
-              <span style="font-size:12px;color:var(--muted);" data-i18n="lbl_seed"></span>
-              <input type="number" id="seedInput" value="42" style="width:70px;" />
+              <div class="seed-tools">
+                <label for="seedInput" data-i18n="lbl_seed"></label>
+                <input type="number" id="seedInput" value="42" />
+                <label><input type="checkbox" id="randomSeed" /><span data-i18n="random_seed"></span></label>
+              </div>
             </div>
           </div>
         </div>
@@ -1544,7 +1552,7 @@
 
     async function loadLocale(lang) {
       if (!localeCache[lang]) {
-        localeCache[lang] = await fetch(`./locales/${lang}.json?v=8`).then(r => r.json());
+        localeCache[lang] = await fetch(`./locales/${lang}.json?v=9`).then(r => r.json());
       }
       currentLang = lang;
       localStorage.setItem("drunken_lang", lang);
@@ -1718,6 +1726,9 @@
     }
 
     byId("moduleSelect").onchange = e => selectNode(e.target.value, true);
+    byId("randomSeed").onchange = e => {
+      byId("seedInput").readOnly = e.target.checked;
+    };
     byId("promptInput").oninput = () => { userPrompt = true; };
     byId("suggest").onclick = () => {
       userPrompt = false;
@@ -1745,7 +1756,7 @@
       for (const el of document.querySelectorAll(".top-tools,.diagram-card,#modulePicker,.inspector,.drink-card,.composer > .tool-row")) {
         el.inert = busy;
       }
-      for (const id of ["promptInput","seedInput","maxTokens","runCompareBtn","runDrunkOnlyBtn","sweepBtn"]) {
+      for (const id of ["promptInput","seedInput","randomSeed","maxTokens","runCompareBtn","runDrunkOnlyBtn","sweepBtn"]) {
         byId(id).disabled = busy;
       }
       byId("stopBtn").disabled = !isRunning;
@@ -1823,6 +1834,10 @@
       if (!byId("maxTokens").reportValidity() || !byId("seedInput").reportValidity()) return;
       const prompt = byId("promptInput").value.trim();
       if (!prompt) { byId("promptInput").focus(); return; }
+      // Draw once before computing the cache key. Every lane uses this same seed.
+      if (byId("randomSeed").checked) {
+        byId("seedInput").value = crypto.getRandomValues(new Uint32Array(1))[0];
+      }
       const soberKey = inputKey();
       const maxNewTokens = Number(byId("maxTokens").value || 80);
       const seed = Number(byId("seedInput").value || 42);
@@ -1834,7 +1849,7 @@
       series.hidden = !sweep;
       if (sweep) {
         setDrinkCount(0);
-        series.textContent = byId("promptTitle").textContent + " · " + L.sweep;
+        series.textContent = byId("promptTitle").textContent + " · " + L.sweep + " · " + L.lbl_seed + " " + seed;
       }
       lastRun = settingsKey();
       markChanges();
