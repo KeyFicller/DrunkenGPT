@@ -1,82 +1,36 @@
 # DrunkenGPT
 
-An educational white-box LLM architecture & inference lab: inject controlled "drunken" perturbations into real open-source Transformers (`Qwen2.5`, `Qwen3`, `Llama`, `Mistral`, `GPT-2`, etc.) to intuitively understand how every layer and runtime component works.
+**[Try the browser lab](https://keyficller.github.io/DrunkenGPT/)** · [Python example](examples/ablation_demo.py)
 
-## Architecture & Injection Map
+What does a language model forget first when you weaken its attention? DrunkenGPT lets you change one part of a Transformer at a time and compare its output with a sober baseline. Try adding noise to embeddings, dropping cached tokens, or skipping layers.
 
-```mermaid
-flowchart TD
-    IN["Prompt Tokens"] --> EMB["1. Token Embedding | Injection: Relative Noise"]
-    EMB --> LOOP_START["Decoder Layer l = 0 ... N-1"]
+## Try the five-pair challenge
 
-    subgraph LAYER["Transformer Decoder Block (Repeated N Layers)"]
-        direction TB
-        LOOP_START --> LN1["RMSNorm / LayerNorm"]
-        LN1 --> QKV["Q / K / V Projections"]
-        QKV --> ROPE["2. RoPE | Injection: Phase Angle Jitter"]
-        ROPE --> KV["3. KV Cache (DrunkenCache) | Injection: Eviction & History Blur"]
-        KV --> ATTN["4. Self-Attention (drunken_attn) | Injection: 1/x Sparse · Sink · Temp · Head Dropout"]
-        ATTN --> RES1["Residual Add: x + Attn(x)"]
-        RES1 --> LN2["RMSNorm / LayerNorm"]
-        LN2 --> FFN["5. FFN / MLP | Injection: Neuron Dropout & Noise"]
-        FFN --> RES2["6. Residual Bypass | Injection: Stochastic Layer Skip"]
-    end
+Ask the model to copy five fruit–number pairs. In one Chinese-language run, Qwen2.5-0.5B-Instruct kept listing fruit even after it lost every original pairing.
 
-    RES2 --> FINAL_LN["Final Norm + LM Head -> Logits"]
-    FINAL_LN --> SAMP["7. Sampling | Injection: Logits Noise · Repeat Penalty · Temp · Top-K/P"]
-    SAMP --> OUT["Next Token"]
-    OUT -->|"Autoregressive Decode Loop (Prefill Only / Decode Only / Both)"| EMB
-```
+| Drinks | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Pairs matched | 5/5 | 4/5 | 5/5 | 5/5 | 2/5 | 0/5 |
 
-## GitHub Pages (Zero-Backend Browser WebGPU Edition)
+To repeat the experiment, switch to **ZH**, keep **Attention → 1/x 稀疏**, seed **42** and the **80-token** limit, then click **跑完 0–5 杯**. Each original pair counts once, regardless of order or extra pairs.
 
-The static `docs/` lab runs inference in the browser. Expand **See recorded results** to preview a real Chinese Qwen2.5 experiment without downloading weights. Running a model downloads its weights on first use (default Qwen2.5-0.5B, about 942 MB) and uses the browser cache on subsequent visits.
+- **See recorded results** previews the experiment without downloading weights. Live inference runs in your browser and caches the default model (~942 MB) on first use.
+- **Run 0–5 drinks** uses the selected preset and resets manual adjustments.
+- **Randomize each run** draws one seed for all six levels. Uncheck it to reuse the displayed seed.
 
-**Randomize each run** draws one new seed per click, shared by all lanes and levels. Uncheck it to reuse the displayed seed or enter your own. The default is fixed at 42.
+## Run locally
 
-**Run 0–5 drinks** compares the sober baseline with five strengths of the selected preset, using the same prompt, model, seed and token limit. It resets manual knob edits and leaves the controls at the last attempted level. Expand each result for its parameters. The default Attention copy task counts distinct matching fruit–number pairs, ignoring order and punctuation. Extra pairs do not reduce the score.
-
-To publish with GitHub Pages:
-
-1. Push this repository to GitHub.
-2. Go to **Settings -> Pages -> Build and deployment -> Source: Deploy from a branch**.
-3. Select branch `main` and folder `/docs`, then click **Save**.
-
-To preview the static GitHub Pages build locally:
-```bash
-python3 -m http.server 8766 --directory docs
-# Open http://127.0.0.1:8766
-```
-
-## Quick Start (Local Python + PyTorch)
+**Browser lab** · [localhost:8766](http://127.0.0.1:8766)
 
 ```bash
-# Install dependencies (Python 3.12+)
+python3 -m http.server 8766 --bind 127.0.0.1 --directory docs
+```
+
+**PyTorch lab** · [localhost:8765](http://127.0.0.1:8765) · Requires uv and Python 3.12
+
+```bash
 uv sync --python 3.12
-
-# Launch the interactive Web Lab (auto-discovers locally cached HF CausalLMs)
 uv run drunken-lab
-# Open http://127.0.0.1:8765
-
-# Or run the Python library ablation demo
-uv run python examples/ablation_demo.py
 ```
 
-## Python Library Usage
-
-```python
-from drunken_gpt import DrunkConfig, DrunkenEngine, get_preset
-
-engine = DrunkenEngine("Qwen/Qwen2.5-0.5B-Instruct")
-prompt = "Explain why the sky is blue in three sentences, mentioning a fruit in each."
-
-# Sober baseline
-print(engine.generate(prompt, DrunkConfig(seed=42)))
-
-# Single-point injection: 1/x mid-deep sparse attention
-preset = get_preset("attn_sparse_mid")
-print(engine.generate(prompt, preset.config))
-
-# Pour another drink (scale perturbation intensity to 1.4x)
-print(engine.generate(prompt, preset.config.scaled(1.4)))
-```
+For a script comparing multiple presets, run `uv run python examples/ablation_demo.py`.
