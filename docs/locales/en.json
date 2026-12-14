@@ -1,4 +1,19 @@
 {
+  "headline": "What does AI forget after a few drinks?",
+  "preview": "See recorded results · No download",
+  "demo_note": "Qwen2.5-0.5B · Attention · Seed 42. Excerpts from a Chinese experiment copying five fruit–number pairs.",
+  "recommend": "Use suggested prompt",
+  "sweep": "Run 0–5 drinks",
+  "sweep_hint": "Uses the selected preset at each level, ignoring manual adjustments.",
+  "stale": "Settings changed. Previous results are shown below.",
+  "limit": "Token limit",
+  "cached": "cached",
+  "failed": "Load or generation failed",
+  "edited": "Custom",
+  "pairs": "Pairs matched",
+  "settings": "Run settings",
+  "module": "Module",
+  "local_hint": "First run downloads the model to the browser cache.",
   "title": "DrunkenGPT",
   "subtitle": "Interactive LLM Perturbation Lab",
   "load_model": "Load",
@@ -138,7 +153,7 @@
       "name": "👁️ 1/x Sparse",
       "badge": "Self-Attention",
       "lesson": "👁️ Keep shallow layers + ⚓ Sink: fluent text, but forgets constraints.",
-      "recommended_prompt": "Explain in three sentences why the sky is blue, and mention a different fruit in every sentence."
+      "recommended_prompt": "Copy this line exactly. Output only the line:\nApple-17, Banana-42, Grape-83, Melon-26, Orange-59."
     },
     "attn_no_sink": {
       "name": "💥 Unplug Sink",

@@ -1,4 +1,19 @@
 {
+  "headline": "给 AI 灌几杯，它会先忘掉什么？",
+  "preview": "查看实测样例 · 无需下载",
+  "demo_note": "Qwen2.5-0.5B · Attention · 种子 42。要求原样抄写五组水果编号。以下为同一次实验的输出节选。",
+  "recommend": "使用推荐题目",
+  "sweep": "跑完 0–5 杯",
+  "sweep_hint": "按当前模块预设逐档运行，忽略手动旋钮。",
+  "stale": "设置已更改，下方仍为上次结果。",
+  "limit": "达到长度上限",
+  "cached": "缓存",
+  "failed": "加载或推理失败",
+  "edited": "手动调整",
+  "pairs": "编号匹配",
+  "settings": "本轮参数",
+  "module": "选择模块",
+  "local_hint": "首次运行会下载所选模型，之后使用浏览器缓存。",
   "title": "DrunkenGPT",
   "subtitle": "LLM 架构与推理消融实验台",
   "load_model": "加载",
@@ -138,7 +153,7 @@
       "name": "👁️ 1/x 稀疏",
       "badge": "Self-Attention",
       "lesson": "👁️ 保浅层 + ⚓ Sink：句子流畅，但容易忘掉题目约束。",
-      "recommended_prompt": "请用三句话解释为什么天空是蓝色的，并且每一句话里都必须提到一种水果。"
+      "recommended_prompt": "请原样抄写下面这行文字，只输出这一行：\n苹果-17，香蕉-42，葡萄-83，西瓜-26，橘子-59。"
     },
     "attn_no_sink": {
       "name": "💥 拔掉 Sink",

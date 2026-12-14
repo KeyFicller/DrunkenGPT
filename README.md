@@ -30,7 +30,11 @@ flowchart TD
 
 ## GitHub Pages (Zero-Backend Browser WebGPU Edition)
 
-The `docs/` directory is a 100% static, zero-backend build powered by a custom WebGPU + JS white-box Transformer engine (`docs/engine/`) that downloads `HuggingFaceTB/SmolLM2-135M-Instruct` (BF16, ~269 MB) directly into the visitor's browser Cache API and runs all 8 white-box perturbation points client-side:
+The static `docs/` lab runs inference in the browser. Expand **See recorded results** to preview a real Chinese Qwen2.5 experiment without downloading weights. Running a model downloads its weights on first use (default Qwen2.5-0.5B, about 942 MB) and uses the browser cache on subsequent visits.
+
+**Run 0–5 drinks** compares the sober baseline with five strengths of the selected preset, using the same prompt, model, seed and token limit. It resets manual knob edits and leaves the controls at the last attempted level. Expand each result for its parameters. The default Attention copy task counts distinct matching fruit–number pairs, ignoring order and punctuation. Extra pairs do not reduce the score.
+
+To publish with GitHub Pages:
 
 1. Push this repository to GitHub.
 2. Go to **Settings -> Pages -> Build and deployment -> Source: Deploy from a branch**.

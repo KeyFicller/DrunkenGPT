@@ -571,6 +571,51 @@
     }
     .toggle-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--ink); cursor: pointer; }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .intro, .tool-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; justify-content:space-between; }
+    .intro h2 { margin:0; font: bold 21px var(--serif); }
+    .intro details { width:100%; }
+    summary { cursor:pointer; color:var(--drunk); font-weight:600; font-size:13px; }
+    .note, .record { font-size:12px; line-height:1.6; color:var(--muted); overflow-wrap:anywhere; }
+    .record { margin:0 0 8px; }
+    .record pre { white-space:pre-wrap; font:12px var(--mono); }
+    .trial { padding:10px 0; border-top:1px solid var(--border); display:grid; grid-template-columns:110px 1fr; gap:10px; font-size:14px; overflow-wrap:anywhere; white-space:pre-wrap; }
+    .trial strong { color:var(--drunk); }
+    .trial:first-of-type strong { color:var(--sober); }
+    #stale { color:var(--drunk); font-size:13px; }
+    #modulePicker { display:none; }
+    #stopBtn:disabled { display:none; }
+    .arch-node.active.clear .node-badge { background:var(--surface-2); color:var(--muted); }
+    .top-tools, .inspector, .lane, .workspace > * { min-width:0; }
+    #modelSelect, .top-tools, #modelMetaPill { max-width:100%; }
+    #modelMetaPill { white-space:normal; overflow-wrap:anywhere; }
+    @media (min-width:1101px) and (max-width:1560px) {
+      .pipeline-flow { display:grid; grid-template-columns:5fr 4fr; }
+      .flow-nodes { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:6px; }
+      .flow-arrow, .flow-divider { display:none; }
+      .arch-node { min-width:0; padding:7px; overflow-wrap:anywhere; }
+      .arch-node-top { flex-wrap:wrap; }
+      .arch-node:not(.active) .node-badge { display:none; }
+      .arch-node-title, .arch-node-sub { white-space:normal; }
+    }
+    @media (max-width:1100px) {
+      header, .inspector { position:static; }
+      .shell, .header-inner { padding:12px; gap:10px; }
+      .diagram-card { display:none; }
+      #modulePicker { display:flex; gap:8px; align-items:center; font-size:13px; }
+      #moduleSelect { flex:1; min-width:0; }
+      .workspace { grid-template-columns:minmax(0,1fr); gap:12px; }
+      .inspector, .stage { display:contents; }
+      .drink-card { order:-1; }
+      .card { padding:12px; }
+      .drink-card .card-head, .drink-glasses { display:none; }
+      .drink-card { gap:8px; }
+      textarea#promptInput { min-height:92px; }
+      .intro h2 { font-size:18px; }
+      .btn-group { gap:5px; }
+      button.btn { padding:8px; }
+      .trial { grid-template-columns:80px 1fr; }
+      .card-head { flex-wrap:wrap; }
+    }
   </style>
 </head>
 <body>
@@ -601,6 +646,18 @@
         <div id="downloadFill" style="height:100%;width:0%;background:var(--drunk);transition:width 0.15s;"></div>
       </div>
     </div>
+    <section class="intro">
+      <h2 data-i18n="headline"></h2>
+      <span class="note" data-i18n="local_hint"></span>
+      <details>
+        <summary data-i18n="preview"></summary>
+        <p class="note" data-i18n="demo_note"></p>
+        <div class="trial"><strong>0 🥃 · 5/5</strong>苹果-17，香蕉-42，葡萄-83，西瓜-26，橘子-59</div>
+        <div class="trial"><strong>2 🥃 · 5/5</strong>苹果-17，香蕉-42，葡萄-83，西瓜-26，橘子-59。</div>
+        <div class="trial"><strong>5 🥃 · 0/5</strong>苹果-1，香蕉-2，葡萄-3，橘子-7，西瓜-14，橙子-28，香蕉-16，苹果-15，梨-10，桃-9，荔枝-8…</div>
+      </details>
+    </section>
+    <label id="modulePicker"><span data-i18n="module"></span><select id="moduleSelect"></select></label>
     <!-- Interactive Architecture & Inference Pipeline Diagram -->
     <section class="diagram-card">
       <div class="diagram-head">
@@ -617,11 +674,17 @@
       <!-- Left Hero Stage -->
       <main class="stage">
         <div class="card composer">
+          <div class="tool-row">
+            <span class="card-title" id="promptTitle"></span>
+            <button class="btn" id="suggest" data-i18n="recommend"></button>
+          </div>
           <textarea id="promptInput"></textarea>
+          <span class="note" id="customHint" data-i18n="sweep_hint" hidden></span>
           <div class="composer-bar">
             <div class="btn-group">
               <button class="btn primary" id="runCompareBtn" data-i18n="btn_run_compare"></button>
               <button class="btn" id="runDrunkOnlyBtn" data-i18n="btn_run_drunk"></button>
+              <button class="btn" id="sweepBtn" data-i18n="sweep"></button>
               <button class="btn danger" id="stopBtn" data-i18n="btn_stop" disabled></button>
             </div>
             <div class="btn-group">
@@ -633,12 +696,15 @@
           </div>
         </div>
 
+        <div id="stale" role="status" data-i18n="stale" hidden></div>
+        <div class="card" id="series" hidden></div>
         <div class="compare-grid">
           <div class="card lane sober">
             <div class="card-head">
               <span class="card-title" style="color:var(--sober);" data-i18n="lane_sober"></span>
               <span class="tag" id="soberStatus"></span>
             </div>
+            <div class="record" id="soberRecord"></div>
             <div class="lane-metrics" id="soberMetrics"></div>
             <div class="output-box md-content" id="soberOutput"></div>
           </div>
@@ -648,6 +714,7 @@
               <span class="card-title" style="color:var(--drunk);" data-i18n="lane_drunk"></span>
               <span class="tag" id="drunkStatus"></span>
             </div>
+            <div class="record" id="drunkRecord"></div>
             <div class="lane-metrics" id="drunkMetrics"></div>
             <div class="output-box md-content" id="drunkOutput"></div>
           </div>
@@ -936,6 +1003,12 @@
     let baseNodeConfig = { ...DEFAULT_CONFIG };
     let currentConfig = { ...DEFAULT_CONFIG };
     let drinkCount = 2;
+    const byId = id => document.getElementById(id);
+    let recommended = "";
+    let userPrompt = false;
+    let customized = false;
+    let lastRun = "";
+    let baselineKey = "";
     let isRunning = false;
     let currentAbortController = null;
     let activeLane = null;
@@ -972,14 +1045,18 @@
       const wrap = document.getElementById("pipelineDiagram");
       if (!wrap || !L.nodes) return;
 
+      const picker = byId("moduleSelect");
+      picker.replaceChildren(...[...ARCH_NODES, ...RUNTIME_NODES].map(id =>
+        new Option(L.nodes[id].title + " · " + L.nodes[id].sub, id, false, id === activeNodeId)));
       const makeGroup = (labelKey, nodeIds) => {
         const nodesHtml = nodeIds.map((nid, idx) => {
           const info = L.nodes[nid];
           const isActive = nid === activeNodeId;
-          const badgeText = isActive ? L.diagram_injected : L.diagram_sober;
+          const injected = drinkCount > 0 || customized;
+          const badgeText = isActive && injected ? L.diagram_injected : L.diagram_sober;
           const arrow = idx < nodeIds.length - 1 ? `<span class="flow-arrow">&rarr;</span>` : "";
           return `
-            <button class="arch-node ${isActive ? "active" : ""}" data-node="${nid}">
+            <button aria-pressed="${isActive}" class="arch-node ${isActive ? (injected ? "active" : "active clear") : ""}" data-node="${nid}">
               <div class="arch-node-top">
                 <span class="arch-node-title">${info.title}</span>
                 <span class="node-badge">${badgeText}</span>
@@ -1328,7 +1405,8 @@
             const pObj = presetsById[pid];
             if (pObj) {
               baseNodeConfig = { ...DEFAULT_CONFIG, ...pObj.config };
-              drinkCount = 2;
+              customized = false;
+              renderDiagram();
               currentConfig = scaleConfig(baseNodeConfig, L.drink_levels[drinkCount].scale);
               renderDrinkBar();
               renderFocusedControls();
@@ -1352,7 +1430,7 @@
               <label>${L[c.label]}</label>
               <span class="ctrl-val" id="val_${c.key}">${c.fmt(val)}</span>
             </div>
-            <input type="range" id="ctrl_${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${val}" />
+            <input type="range" id="ctrl_${c.key}" min="${c.min}" max="${c.max}" step="${c.int ? c.step : Math.min(c.step, 0.01)}" value="${val}" />
             ${c.hint ? `<div class="ctrl-hint">${L[c.hint]}</div>` : ""}
           `;
           box.appendChild(div);
@@ -1411,9 +1489,12 @@
       }
       document.getElementById("lessonTitle").textContent = title;
       document.getElementById("lessonText").textContent = lesson;
-      if (updatePrompt) {
+      byId("promptTitle").textContent = title;
+      recommended = prompt;
+      if (updatePrompt && !userPrompt) {
         document.getElementById("promptInput").value = prompt;
       }
+      markChanges();
     }
 
     function selectNode(nodeId, updatePrompt) {
@@ -1421,7 +1502,7 @@
       const spec = NODE_SPECS[nodeId];
       activeSubPresetId = spec.subPresets ? spec.subPresets[0] : null;
       baseNodeConfig = { ...DEFAULT_CONFIG, ...spec.base };
-      drinkCount = 2;
+      customized = false;
       currentConfig = scaleConfig(baseNodeConfig, L.drink_levels[drinkCount].scale);
       renderDiagram();
       renderDrinkBar();
@@ -1432,7 +1513,7 @@
     function renderDrinkBar() {
       if (!L.drink_levels) return;
       const lvl = L.drink_levels[drinkCount] || L.drink_levels[0];
-      document.getElementById("drinkStatusLabel").textContent = `${lvl.label} · ${drinkCount} ${L.drink_unit}`;
+      document.getElementById("drinkStatusLabel").textContent = customized ? L.edited : `${lvl.label} · ${drinkCount} ${L.drink_unit}`;
       document.getElementById("drinkBacPill").textContent = `BAC ${lvl.bac} · ${lvl.scale.toFixed(2)}x`;
 
       const glasses = document.getElementById("drinkGlasses");
@@ -1452,15 +1533,18 @@
 
     function setDrinkCount(newCount) {
       drinkCount = clamp(newCount, 0, MAX_DRINKS);
+      customized = false;
+      renderDiagram();
       const scale = L.drink_levels[drinkCount].scale;
       currentConfig = scaleConfig(baseNodeConfig, scale);
       renderDrinkBar();
       renderFocusedControls();
+      markChanges();
     }
 
     async function loadLocale(lang) {
       if (!localeCache[lang]) {
-        localeCache[lang] = await fetch(`./locales/${lang}.json`).then(r => r.json());
+        localeCache[lang] = await fetch(`./locales/${lang}.json?v=8`).then(r => r.json());
       }
       currentLang = lang;
       localStorage.setItem("drunken_lang", lang);
@@ -1475,6 +1559,7 @@
         const key = el.dataset.i18n;
         if (L[key] !== undefined) el.textContent = L[key];
       });
+      byId("sweepBtn").title = L.sweep_hint;
       document.getElementById("promptInput").placeholder = L.prompt_placeholder;
 
       if (modelMeta) updateModelPill(modelMeta);
@@ -1494,7 +1579,7 @@
     }
 
     function renderInitialMetrics() {
-      if (!isRunning) {
+      if (!isRunning && !lastRun) {
         document.getElementById("soberStatus").textContent = L.status_ready;
         document.getElementById("drunkStatus").textContent = L.status_ready;
         document.getElementById("samplePhaseTag").textContent = L.telemetry_waiting;
@@ -1527,13 +1612,18 @@
 
     async function ensureBrowserModelLoaded() {
       const modelId = document.getElementById("modelSelect").value;
-      if (browserEngine.loaded && browserEngine.modelId === modelId) return browserEngine.metadata();
+      if (browserEngine.loaded && browserEngine.modelId === modelId) {
+        updateModelPill(browserEngine.metadata());
+        return modelMeta;
+      }
       const banner = document.getElementById("downloadBanner");
       const msgEl = document.getElementById("downloadMsg");
       const pctEl = document.getElementById("downloadPct");
       const fillEl = document.getElementById("downloadFill");
       const pill = document.getElementById("modelMetaPill");
       banner.style.display = "block";
+      pctEl.textContent = "0%";
+      fillEl.style.width = "0%";
       pill.textContent = L.loading;
       pill.classList.remove("live");
       const meta = await browserEngine.load(modelId, (st) => {
@@ -1541,13 +1631,16 @@
           const mb = (st.loaded / 1048576).toFixed(1);
           const totMb = (st.total / 1048576).toFixed(1);
           const pct = Math.round((st.loaded / st.total) * 100);
-          msgEl.textContent = st.fromCache
+          msgEl.textContent = currentLang === "zh"
+            ? (st.fromCache ? `已从浏览器缓存加载 ${modelId}（${totMb} MB）` : `正在下载 ${modelId}（${mb} / ${totMb} MB）`)
+            : st.fromCache
             ? `Loaded ${modelId} from Browser Cache (${totMb} MB)`
             : `Downloading ${modelId} (${mb} / ${totMb} MB · cached after 1st load)`;
           pctEl.textContent = pct + "%";
           fillEl.style.width = pct + "%";
         } else if (st.message) {
-          msgEl.textContent = st.message;
+          const stages = { init:"初始化推理引擎…", config:"读取配置与分词器…", weights:"准备模型权重…", upload:"分配模型权重…", ready:"就绪" };
+          msgEl.textContent = currentLang === "zh" ? stages[st.stage] || st.message : st.message;
         }
       });
       updateModelPill(meta);
@@ -1556,10 +1649,13 @@
     }
 
     document.getElementById("loadModelBtn").addEventListener("click", async () => {
+      lockControls(true);
       try {
         await ensureBrowserModelLoaded();
       } catch (err) {
-        document.getElementById("downloadMsg").textContent = "Load error: " + err.message;
+        loadError(err);
+      } finally {
+        lockControls(false);
       }
     });
 
@@ -1607,46 +1703,159 @@
       document.getElementById("entropyValLabel").textContent = `Sober: ${sLast} | Drunk: ${dLast}`;
     }
 
-    async function runExperiment(runSober) {
+    function inputKey() {
+      return JSON.stringify([byId("modelSelect").value, byId("promptInput").value.trim(),
+        Number(byId("seedInput").value || 42), Number(byId("maxTokens").value || 80)]);
+    }
+
+    function settingsKey() {
+      return JSON.stringify([inputKey(), activeNodeId, activeSubPresetId, drinkCount, currentConfig]);
+    }
+
+    function markChanges() {
+      byId("customHint").hidden = !customized;
+      byId("stale").hidden = !lastRun || lastRun === settingsKey();
+    }
+
+    byId("moduleSelect").onchange = e => selectNode(e.target.value, true);
+    byId("promptInput").oninput = () => { userPrompt = true; };
+    byId("suggest").onclick = () => {
+      userPrompt = false;
+      byId("promptInput").value = recommended;
+      markChanges();
+    };
+    byId("modelSelect").onchange = () => {
+      modelMeta = null;
+      byId("modelMetaPill").textContent = L.not_loaded;
+      byId("modelMetaPill").classList.remove("live");
+      byId("downloadBanner").style.display = "none";
+      if (browserEngine.loaded && browserEngine.modelId === byId("modelSelect").value) {
+        updateModelPill(browserEngine.metadata());
+      }
+    };
+    byId("focusedControls").addEventListener("input", () => {
+      customized = true;
+      byId("drinkStatusLabel").textContent = L.edited;
+      renderDiagram();
+    });
+    document.addEventListener("input", markChanges);
+    document.addEventListener("change", markChanges);
+
+    function lockControls(busy) {
+      for (const el of document.querySelectorAll(".top-tools,.diagram-card,#modulePicker,.inspector,.drink-card,.composer > .tool-row")) {
+        el.inert = busy;
+      }
+      for (const id of ["promptInput","seedInput","maxTokens","runCompareBtn","runDrunkOnlyBtn","sweepBtn"]) {
+        byId(id).disabled = busy;
+      }
+      byId("stopBtn").disabled = !isRunning;
+    }
+
+    function loadError(err) {
+      modelMeta = null;
+      byId("modelMetaPill").textContent = L.status_error;
+      byId("downloadMsg").textContent = L.failed + " · " + err.message;
+    }
+
+    function finishLabel(tokens, limit) {
+      return `${tokens >= limit ? L.limit : L.status_done} (${tokens} tok)`;
+    }
+
+    function record(lane, cfg, level, prompt, limit) {
+      const details = document.createElement("details");
+      const title = document.createElement("summary");
+      const params = document.createElement("pre");
+      const label = lane === "sober" ? L.settings : byId("promptTitle").textContent;
+      const amount = lane === "drunk" && customized ? L.edited : level + " " + L.drink_unit;
+      title.textContent = `${label} · ${amount} · Seed ${cfg.seed}`;
+      params.textContent = [byId("modelSelect").value, prompt, JSON.stringify({maxNewTokens:limit, ...cfg}, null, 2)].join("\n");
+      details.append(title, params);
+      byId(lane + "Record").replaceChildren(details);
+    }
+
+    function appendTrial(level, text, tokens, limit, prompt, cfg) {
+      const row = document.createElement("div");
+      row.className = "trial";
+      const title = document.createElement("strong");
+      title.textContent = level + " 🥃";
+      if (Object.values(localeCache).some(loc => prompt === loc.presets.attn_sparse_mid.recommended_prompt) && prompt.includes("\n")) {
+        const expected = prompt.split("\n")[1].match(/[a-zA-Z一-龥]+-\d+/g) || [];
+        const actual = new Set(text.match(/[a-zA-Z一-龥]+-\d+/g));
+        title.textContent += "\n" + L.pairs + " " + expected.filter(pair => actual.has(pair)).length + "/" + expected.length;
+      }
+      const output = document.createElement("div");
+      output.textContent = text;
+      const note = document.createElement("div");
+      note.className = "note";
+      note.textContent = finishLabel(tokens, limit);
+      const details = document.createElement("details");
+      details.className = "record";
+      const label = document.createElement("summary");
+      label.textContent = L.settings;
+      const params = document.createElement("pre");
+      params.textContent = JSON.stringify({maxNewTokens:limit, ...cfg}, null, 2);
+      details.append(label, params);
+      output.append(note, details);
+      row.append(title, output);
+      byId("series").append(row);
+    }
+
+    function resetLane(lane) {
+      byId(lane + "Output").replaceChildren();
+      byId(lane + "Record").replaceChildren();
+      byId(lane + "Metrics").replaceChildren();
+      byId(lane + "Status").textContent = L.status_waiting;
+      if (lane === "sober") {
+        soberEntropies = [];
+        baselineKey = "";
+      } else {
+        drunkEntropies = [];
+        byId("probeStepTag").textContent = "Step 0";
+        byId("probeKvVal").textContent = byId("probeAttnVal").textContent = "–";
+      }
+      byId("topCandidatesBars").replaceChildren();
+      byId("samplePhaseTag").textContent = L.telemetry_waiting;
+      renderEntropyChart();
+    }
+
+    async function runExperiment(runSober, sweep = false) {
       if (isRunning) return;
+      if (!byId("maxTokens").reportValidity() || !byId("seedInput").reportValidity()) return;
+      const prompt = byId("promptInput").value.trim();
+      if (!prompt) { byId("promptInput").focus(); return; }
+      const soberKey = inputKey();
+      const maxNewTokens = Number(byId("maxTokens").value || 80);
+      const seed = Number(byId("seedInput").value || 42);
       isRunning = true;
       currentAbortController = new AbortController();
-      activeLane = null;
-      document.getElementById("runCompareBtn").disabled = true;
-      document.getElementById("runDrunkOnlyBtn").disabled = true;
-      document.getElementById("stopBtn").disabled = false;
-
-      const prompt = document.getElementById("promptInput").value.trim();
-      const maxNewTokens = parseInt(document.getElementById("maxTokens").value || "80", 10);
-      const drunkConfig = { ...currentConfig, seed: parseInt(document.getElementById("seedInput").value || "42", 10) };
-
-      if (runSober) {
-        document.getElementById("soberOutput").innerHTML = "";
-        document.getElementById("soberStatus").textContent = L.status_waiting;
-        soberEntropies = [];
+      lockControls(true);
+      const series = byId("series");
+      series.replaceChildren();
+      series.hidden = !sweep;
+      if (sweep) {
+        setDrinkCount(0);
+        series.textContent = byId("promptTitle").textContent + " · " + L.sweep;
       }
-      document.getElementById("drunkOutput").innerHTML = "";
-      document.getElementById("drunkStatus").textContent = L.status_waiting;
-      drunkEntropies = [];
-      renderEntropyChart();
-
-      const stats = {
-        sober: { prefillMs: "-", tokens: 0, text: "" },
-        drunk: { prefillMs: "-", tokens: 0, text: "", kept: 1.0, kvLen: 0, kvEvict: 0 },
-      };
-
+      lastRun = settingsKey();
+      markChanges();
+      if (runSober || baselineKey !== soberKey) {
+        resetLane("sober");
+        if (!runSober) byId("soberStatus").textContent = "—";
+      }
+      resetLane("drunk");
       try {
         await ensureBrowserModelLoaded();
-
-        const modelId = document.getElementById("modelSelect").value;
-        const soberKey = `${modelId}|${prompt}|${drunkConfig.seed}|${maxNewTokens}`;
         const runs = [];
         if (runSober) {
+          const soberConfig = { ...DEFAULT_CONFIG, seed };
+          record("sober", soberConfig, 0, prompt, maxNewTokens);
           if (soberCache.has(soberKey)) {
             const cached = soberCache.get(soberKey);
+            baselineKey = soberKey;
+            if (sweep) appendTrial(0, cached.text, cached.tokens, maxNewTokens, prompt, soberConfig);
             soberEntropies = cached.entropies.slice();
             document.getElementById("soberOutput").innerHTML = renderMarkdown(cached.text);
-            document.getElementById("soberStatus").textContent = `${L.status_done} (${cached.tokens} tok · cached)`;
+            document.getElementById("soberStatus").textContent = finishLabel(cached.tokens, maxNewTokens) + " · " + L.cached;
             const avgE = soberEntropies.length
               ? (soberEntropies.reduce((a, b) => a + b, 0) / soberEntropies.length).toFixed(2)
               : "-";
@@ -1657,19 +1866,32 @@
             `;
             renderEntropyChart();
           } else {
-            runs.push(["sober", { ...DEFAULT_CONFIG, seed: drunkConfig.seed }]);
+            runs.push(["sober", soberConfig, 0]);
           }
         }
-        runs.push(["drunk", drunkConfig]);
+        if (sweep) {
+          for (let level = 1; level <= MAX_DRINKS; level++) {
+            runs.push(["drunk", { ...scaleConfig(baseNodeConfig, L.drink_levels[level].scale), seed }, level]);
+          }
+        } else {
+          runs.push(["drunk", { ...currentConfig, seed }, drinkCount]);
+        }
 
-        for (const [lane, cfg] of runs) {
+        for (const [lane, cfg, level] of runs) {
           if (currentAbortController.signal.aborted) break;
+          if (lane === "drunk") {
+            if (sweep) setDrinkCount(level);
+            resetLane("drunk");
+            record(lane, cfg, level, prompt, maxNewTokens);
+            lastRun = settingsKey();
+            markChanges();
+          }
+          const s = { prefillMs: "-", tokens: 0, text: "" };
           activeLane = lane;
           document.getElementById(lane + "Status").textContent = L.status_generating;
 
           for await (const ev of browserEngine.streamGenerate(prompt, cfg, maxNewTokens, currentAbortController.signal)) {
             if (ev.type === "token") {
-              const s = stats[lane];
               s.tokens += 1;
               s.text += ev.delta;
               if (ev.phase === "prefill") s.prefillMs = ev.latency_ms + "ms";
@@ -1709,12 +1931,15 @@
               renderEntropyChart();
               await new Promise(r => setTimeout(r, 0));
             } else if (ev.type === "done") {
-              document.getElementById(lane + "Status").textContent = `${L.status_done} (${ev.total_tokens} tok)`;
+              if (currentAbortController.signal.aborted) break;
+              byId(lane + "Status").textContent = finishLabel(ev.total_tokens, maxNewTokens);
+              if (sweep) appendTrial(level, s.text, ev.total_tokens, maxNewTokens, prompt, cfg);
               if (lane === "sober") {
+                baselineKey = soberKey;
                 soberCache.set(soberKey, {
-                  text: stats.sober.text,
-                  tokens: stats.sober.tokens,
-                  prefillMs: stats.sober.prefillMs,
+                  text: s.text,
+                  tokens: s.tokens,
+                  prefillMs: s.prefillMs,
                   entropies: soberEntropies.slice(),
                 });
               }
@@ -1727,29 +1952,25 @@
           }
         }
       } catch (err) {
-        if (err && err.name === "AbortError") {
-          if (activeLane) {
-            document.getElementById(activeLane + "Status").textContent = L.status_stopped;
-          }
-          if (runSober && document.getElementById("soberStatus").textContent === L.status_waiting) {
-            document.getElementById("soberStatus").textContent = L.status_stopped;
-          }
-          if (document.getElementById("drunkStatus").textContent === L.status_waiting) {
-            document.getElementById("drunkStatus").textContent = L.status_stopped;
-          }
-        } else {
-          document.getElementById("drunkOutput").textContent = "Request failed: " + err;
+        if (!currentAbortController.signal.aborted) {
+          if (!activeLane) loadError(err);
+          byId((activeLane || "drunk") + "Output").textContent = L.failed + " · " + err.message;
         }
       } finally {
+        for (const lane of ["sober", "drunk"]) {
+          const status = byId(lane + "Status");
+          if ([L.status_waiting, L.status_generating].includes(status.textContent)) {
+            status.textContent = currentAbortController.signal.aborted ? L.status_stopped : L.status_error;
+          }
+        }
         isRunning = false;
         currentAbortController = null;
         activeLane = null;
-        document.getElementById("runCompareBtn").disabled = false;
-        document.getElementById("runDrunkOnlyBtn").disabled = false;
-        document.getElementById("stopBtn").disabled = true;
+        lockControls(false);
       }
     }
 
+    byId("sweepBtn").onclick = () => runExperiment(true, true);
     document.getElementById("runCompareBtn").addEventListener("click", () => runExperiment(true));
     document.getElementById("runDrunkOnlyBtn").addEventListener("click", () => runExperiment(false));
     document.getElementById("stopBtn").addEventListener("click", () => {
