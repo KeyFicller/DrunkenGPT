@@ -6,15 +6,15 @@ What does a language model forget first when you weaken its attention? DrunkenGP
 
 ## Try the five-pair challenge
 
-Ask the model to copy five fruit–number pairs. In one Chinese-language run, Qwen2.5-0.5B-Instruct kept listing fruit even after it lost every original pairing.
+Ask the model to copy five fruit–number pairs. In this run, Qwen2.5-0.5B-Instruct shuffled the order at three drinks but kept all five pairs intact. At five drinks, it matched none.
 
 | Drinks | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
-| Pairs matched | 5/5 | 4/5 | 5/5 | 5/5 | 2/5 | 0/5 |
+| Pairs matched | 5/5 | 5/5 | 5/5 | 5/5 | 2/5 | 0/5 |
 
-To repeat the experiment, switch to **ZH**, keep **Attention → 1/x 稀疏**, seed **42** and the **80-token** limit, then click **跑完 0–5 杯**. Each original pair counts once, regardless of order or extra pairs.
+Select **EN** and choose **Attention → 1/x Sparse**. Keep the default prompt, seed **42**, and **80-token** limit, then click **Run 0–5 drinks**. Each original pair counts once, regardless of order or extra pairs.
 
-- **See recorded results** previews the experiment without downloading weights. Live inference runs in your browser and caches the default model (~942 MB) on first use.
+- **See recorded results** shows a recorded example without downloading weights. Live inference runs in your browser and caches the default model (~942 MB) on first use.
 - **Run 0–5 drinks** uses the selected preset and resets manual adjustments.
 - **Randomize each run** draws one seed for all six levels. Uncheck it to reuse the displayed seed.
 
